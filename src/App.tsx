@@ -1,0 +1,1127 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
+import {
+  ArrowRight,
+  BookOpen,
+  ClipboardCheck,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  LayoutDashboard,
+  Menu,
+  Moon,
+  Newspaper,
+  Play,
+  PlayCircle,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  X,
+} from 'lucide-react';
+import { AdminDashboardSection } from './components/AdminDashboardSection';
+import { AiTutorWidget, TutorContextPayload } from './components/AiTutorWidget';
+import { DailyUpdatesSection } from './components/DailyUpdatesSection';
+import { DashboardSection } from './components/DashboardSection';
+import { useGuidedTour } from './components/GuidedTourEngine';
+import { HelpTutorialsSection } from './components/HelpTutorialsSection';
+import { HistorySection } from './components/HistorySection';
+import {
+  AnimatedCounter,
+  DUR_PAGE,
+  EASE_PREMIUM,
+  PAGE_TRANSITION_VARIANTS,
+  ScrollReveal,
+} from './components/MotionPrimitives';
+import {
+  ActiveTestLaunchConfig,
+  PracticeTestSection,
+} from './components/PracticeTestSection';
+import { SamplePapersSection } from './components/SamplePapersSection';
+import { SscDailyOverview } from './components/SscDailyOverview';
+import { StudyForm } from './components/StudyForm';
+import { SubjectsSection } from './components/SubjectsSection';
+import { TutorialsSection } from './components/TutorialsSection';
+import { INITIAL_PLATFORM_CONTENT, OFFICIAL_BOARD_PORTALS } from './data/sscSeedData';
+import { AppTabId, FULL_WEBSITE_TOUR_STEPS } from './data/tutorialData';
+import { PlatformContent, SscStudentProgress } from './types/ssc';
+import { ConfidenceLevel, StudySession } from './types/study';
+import {
+  loadStudentProgress,
+  saveStudentProgress,
+} from './utils/sscProgressStorage';
+import {
+  createSampleSessions,
+  loadSessions,
+  loadTheme,
+  loadWeeklyGoal,
+  saveSessions,
+  saveTheme,
+  saveWeeklyGoal,
+  ThemeMode,
+} from './utils/storage';
+import { formatHours, getDashboardMetrics, getSmartAlerts } from './utils/studyLogic';
+import {
+  completeFullTour,
+  loadTutorialProgress,
+  markModuleCompleted,
+  resetTutorialProgress,
+  saveTutorialProgress,
+  TutorialProgressState,
+  updateFullTourStep,
+} from './utils/tutorialStorage';
+
+type PageTab = AppTabId;
+
+const NAV_TABS: {
+  id: Exclude<PageTab, 'admin'>;
+  label: string;
+  compactLabel?: string;
+  icon: typeof LayoutDashboard;
+}[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'subjects', label: 'SSC Subjects', compactLabel: 'Subjects', icon: GraduationCap },
+  { id: 'papers', label: 'Sample Papers', compactLabel: 'Papers', icon: FileText },
+  { id: 'tutorials', label: 'Tutorials', icon: PlayCircle },
+  { id: 'test', label: 'Practice Test', icon: ClipboardCheck },
+  { id: 'updates', label: 'Daily Updates', compactLabel: 'Updates', icon: Newspaper },
+  { id: 'help', label: 'Help & Tutorials', compactLabel: 'Help & Tours', icon: HelpCircle },
+];
+
+const TAB_PAGE_TITLES: Record<PageTab, string> = {
+  dashboard: 'StudySprint — Maharashtra SSC Class 10 & Smart Study Planner',
+  subjects: 'All 9 SSC Class 10 Subjects & Notes | StudySprint',
+  papers: 'SSC Sample Papers & Question Bank | StudySprint',
+  tutorials: 'SSC Class 10 Video Tutorials | StudySprint',
+  test: 'Timed Online SSC Practice Test | StudySprint',
+  updates: 'Daily Educational Updates & Quick Quiz | StudySprint',
+  help: 'How to Use StudySprint — Interactive Tours & Help',
+  admin: 'Content Manager (Admin) | StudySprint',
+};
+
+export default function App() {
+  // Smart Study Planner state (local browser persistence, zero login required)
+  const [sessions, setSessions] = useState<StudySession[]>(() => loadSessions());
+  const [weeklyGoalHours, setWeeklyGoalHours] = useState<number>(() => loadWeeklyGoal());
+  const [editingSession, setEditingSession] = useState<StudySession | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+
+  // Maharashtra SSC Class 10 platform content & personal progress
+  const [platformContent, setPlatformContent] = useState<PlatformContent>(
+    INITIAL_PLATFORM_CONTENT
+  );
+  const [sscProgress, setSscProgress] = useState<SscStudentProgress>(() =>
+    loadStudentProgress()
+  );
+
+  // Navigation & cross-section handoffs
+  const [activeTab, setActiveTab] = useState<PageTab>('dashboard');
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [papersSubjectFilter, setPapersSubjectFilter] = useState<string>('all');
+  const [activeTutorialId, setActiveTutorialId] = useState<string | null>(null);
+  const [testLaunchConfig, setTestLaunchConfig] = useState<ActiveTestLaunchConfig | null>(
+    null
+  );
+  const [tutorContext, setTutorContext] = useState<TutorContextPayload | null>(null);
+  const [tutorForceOpenNonce, setTutorForceOpenNonce] = useState(0);
+  const [tutorForceCloseNonce, setTutorForceCloseNonce] = useState(0);
+  const [tutorialProgress, setTutorialProgress] = useState<TutorialProgressState>(() =>
+    loadTutorialProgress()
+  );
+
+  // Fetch latest curated platform content from Express backend
+  useEffect(() => {
+    fetch('/api/content')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: PlatformContent | null) => {
+        if (data && Array.isArray(data.subjects)) {
+          setPlatformContent(data);
+        }
+      })
+      .catch(() => {
+        // Fallback to bundled INITIAL_PLATFORM_CONTENT silently
+      });
+  }, []);
+
+  // Sync Tailwind v4 dark mode class
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    saveTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    saveSessions(sessions);
+  }, [sessions]);
+
+  useEffect(() => {
+    saveWeeklyGoal(weeklyGoalHours);
+  }, [weeklyGoalHours]);
+
+  useEffect(() => {
+    saveStudentProgress(sscProgress);
+  }, [sscProgress]);
+
+  useEffect(() => {
+    saveTutorialProgress(tutorialProgress);
+  }, [tutorialProgress]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 14);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    document.title = TAB_PAGE_TITLES[activeTab] || TAB_PAGE_TITLES.dashboard;
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const metrics = useMemo(
+    () => getDashboardMetrics(sessions, weeklyGoalHours),
+    [sessions, weeklyGoalHours]
+  );
+
+  const alerts = useMemo(
+    () => getSmartAlerts(sessions, weeklyGoalHours),
+    [sessions, weeklyGoalHours]
+  );
+
+  const knownSubjects = useMemo(
+    () =>
+      Array.from(new Set(sessions.map((s) => s.subject.trim()))).sort((a, b) =>
+        a.localeCompare(b)
+      ),
+    [sessions]
+  );
+
+  const navigateTab = useCallback((tab: PageTab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenAiTutorFromTour = useCallback(() => {
+    setTutorForceOpenNonce((n) => n + 1);
+  }, []);
+
+  const handleCloseAiTutorFromTour = useCallback(() => {
+    setTutorForceCloseNonce((n) => n + 1);
+  }, []);
+
+  const handleTourStepVisited = useCallback(
+    (stepIndex: number, isFullTour: boolean) => {
+      if (isFullTour) {
+        setTutorialProgress((prev) => updateFullTourStep(prev, stepIndex));
+      }
+    },
+    []
+  );
+
+  const handleFullTourCompleted = useCallback((allModuleIds: string[]) => {
+    setTutorialProgress((prev) => completeFullTour(prev, allModuleIds));
+  }, []);
+
+  const handleMiniTourCompleted = useCallback((moduleId: string) => {
+    setTutorialProgress((prev) => markModuleCompleted(prev, moduleId));
+  }, []);
+
+  const { startFullTour, startMiniTour } = useGuidedTour({
+    activeTab,
+    onNavigateTab: navigateTab,
+    onOpenAiTutor: handleOpenAiTutorFromTour,
+    onCloseAiTutor: handleCloseAiTutorFromTour,
+    onStepVisited: handleTourStepVisited,
+    onFullTourCompleted: handleFullTourCompleted,
+    onMiniTourCompleted: handleMiniTourCompleted,
+  });
+
+  const pausedTourStep =
+    !tutorialProgress.fullTourCompleted &&
+    tutorialProgress.lastFullTourStep > 0 &&
+    tutorialProgress.lastFullTourStep < FULL_WEBSITE_TOUR_STEPS.length
+      ? tutorialProgress.lastFullTourStep
+      : 0;
+
+  const scrollToLogSession = () => {
+    if (activeTab !== 'dashboard') {
+      setActiveTab('dashboard');
+      window.setTimeout(() => {
+        const el = document.getElementById('log-session');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 240);
+    } else {
+      const el = document.getElementById('log-session');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setMobileMenuOpen(false);
+  };
+
+  const handleSaveSession = (values: {
+    date: string;
+    subject: string;
+    minutes: number;
+    confidence: ConfidenceLevel;
+  }) => {
+    if (editingSession) {
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === editingSession.id
+            ? {
+                ...s,
+                date: values.date,
+                subject: values.subject,
+                minutes: values.minutes,
+                confidence: values.confidence,
+              }
+            : s
+        )
+      );
+      setEditingSession(null);
+    } else {
+      const next: StudySession = {
+        id: `ss-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        date: values.date,
+        subject: values.subject,
+        minutes: values.minutes,
+        confidence: values.confidence,
+        createdAt: Date.now(),
+      };
+      setSessions((prev) => [next, ...prev]);
+    }
+  };
+
+  const handleEditSession = (session: StudySession) => {
+    setEditingSession(session);
+    scrollToLogSession();
+  };
+
+  const handleDeleteSession = (id: string) => {
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (editingSession?.id === id) setEditingSession(null);
+  };
+
+  const handleRestoreSampleData = () => {
+    setSessions(createSampleSessions());
+    setEditingSession(null);
+  };
+
+  // SSC Student Progress Mutations
+  const toggleChapterComplete = (chapterId: string) => {
+    setSscProgress((prev) => {
+      const exists = prev.completedChapterIds.includes(chapterId);
+      return {
+        ...prev,
+        completedChapterIds: exists
+          ? prev.completedChapterIds.filter((id) => id !== chapterId)
+          : [...prev.completedChapterIds, chapterId],
+      };
+    });
+  };
+
+  const toggleDailyGoal = (goalId: string) => {
+    setSscProgress((prev) => ({
+      ...prev,
+      dailyGoals: prev.dailyGoals.map((g) =>
+        g.id === goalId ? { ...g, done: !g.done } : g
+      ),
+    }));
+  };
+
+  const addDailyGoal = (title: string) => {
+    setSscProgress((prev) => ({
+      ...prev,
+      dailyGoals: [
+        { id: `dg-${Date.now()}`, title, done: false },
+        ...prev.dailyGoals,
+      ],
+    }));
+  };
+
+  const deleteDailyGoal = (goalId: string) => {
+    setSscProgress((prev) => ({
+      ...prev,
+      dailyGoals: prev.dailyGoals.filter((g) => g.id !== goalId),
+    }));
+  };
+
+  const addUpcomingExam = (exam: { title: string; subjectName: string; date: string }) => {
+    setSscProgress((prev) => ({
+      ...prev,
+      upcomingExams: [...prev.upcomingExams, { id: `ex-${Date.now()}`, ...exam }].sort(
+        (a, b) => (a.date < b.date ? -1 : 1)
+      ),
+    }));
+  };
+
+  const deleteUpcomingExam = (examId: string) => {
+    setSscProgress((prev) => ({
+      ...prev,
+      upcomingExams: prev.upcomingExams.filter((e) => e.id !== examId),
+    }));
+  };
+
+  const handleWatchTutorial = (tutorialId: string) => {
+    setActiveTutorialId(tutorialId);
+    setSscProgress((prev) => ({
+      ...prev,
+      recentVideoIds: [
+        tutorialId,
+        ...prev.recentVideoIds.filter((id) => id !== tutorialId),
+      ].slice(0, 8),
+    }));
+    navigateTab('tutorials');
+  };
+
+  const toggleVideoComplete = (tutorialId: string) => {
+    setSscProgress((prev) => {
+      const exists = prev.completedVideoIds.includes(tutorialId);
+      return {
+        ...prev,
+        completedVideoIds: exists
+          ? prev.completedVideoIds.filter((id) => id !== tutorialId)
+          : [...prev.completedVideoIds, tutorialId],
+      };
+    });
+  };
+
+  const toggleVideoFavorite = (tutorialId: string) => {
+    setSscProgress((prev) => {
+      const exists = prev.favoriteVideoIds.includes(tutorialId);
+      return {
+        ...prev,
+        favoriteVideoIds: exists
+          ? prev.favoriteVideoIds.filter((id) => id !== tutorialId)
+          : [...prev.favoriteVideoIds, tutorialId],
+      };
+    });
+  };
+
+  const openTutorWithContext = (
+    subjectName: string,
+    topic: string,
+    prefillPrompt?: string
+  ) => {
+    setTutorContext({
+      subject: subjectName,
+      chapter: topic,
+      prefillPrompt: prefillPrompt || `Explain "${topic}" from ${subjectName} clearly for SSC Class 10.`,
+      nonce: Date.now(),
+    });
+  };
+
+  const totalChapters = platformContent.subjects.reduce(
+    (s, subj) => s + subj.chapters.length,
+    0
+  );
+  const completedChaptersCount = sscProgress.completedChapterIds.filter((id) =>
+    platformContent.subjects.some((s) => s.chapters.some((c) => c.id === id))
+  ).length;
+  const sscPct =
+    totalChapters > 0 ? Math.round((completedChaptersCount / totalChapters) * 100) : 0;
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative flex min-h-screen flex-col overflow-x-clip bg-[#F3F6FC] text-slate-900 transition-colors duration-300 dark:bg-[#040816] dark:text-slate-100">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:rounded-xl focus:bg-[#1E3A8A] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
+
+        {/* Futuristic Animated Gradient Canvas (Dark Navy, Purple & Electric Blue) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(56,189,248,0.14),transparent_50%),radial-gradient(ellipse_at_bottom_right,rgba(124,58,237,0.12),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,rgba(14,165,233,0.18),transparent_48%),radial-gradient(ellipse_at_top_right,rgba(109,40,217,0.22),transparent_52%),radial-gradient(ellipse_at_bottom_center,rgba(30,58,138,0.24),transparent_60%)]" />
+          <div className="absolute -top-36 -left-24 h-[440px] w-[440px] rounded-full bg-sky-400/18 blur-[110px] animate-aurora-drift dark:bg-sky-500/16" />
+          <div className="absolute top-1/4 -right-32 h-[480px] w-[480px] rounded-full bg-violet-400/16 blur-[120px] animate-float-gentle dark:bg-purple-600/18" />
+          <div className="absolute -bottom-36 left-1/3 h-[420px] w-[420px] rounded-full bg-blue-400/14 blur-[110px] animate-float-gentle-alt dark:bg-blue-700/18" />
+          <div className="absolute inset-0 hero-grid-pattern opacity-45 dark:opacity-55" />
+        </div>
+
+        {/* Glassmorphic Top Navigation Bar */}
+        <header
+          className={`sticky top-0 z-40 transition-all duration-300 ${
+            scrolled
+              ? 'border-b border-slate-200/80 bg-white/82 shadow-md shadow-slate-900/5 backdrop-blur-2xl dark:border-sky-400/15 dark:bg-[#050B1F]/84 dark:shadow-lg dark:shadow-black/45'
+              : 'border-b border-slate-200/55 bg-white/68 backdrop-blur-xl dark:border-sky-400/10 dark:bg-[#050B1F]/68'
+          }`}
+        >
+          <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6">
+            {/* Brand */}
+            <button
+              type="button"
+              onClick={() => navigateTab('dashboard')}
+              className="group flex shrink-0 cursor-pointer items-center gap-2.5 rounded-xl text-left whitespace-nowrap"
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1E3A8A] via-[#6D28D9] to-[#0EA5E9] text-white shadow-md shadow-sky-500/25 transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-6"
+                aria-hidden="true"
+              >
+                <BookOpen className="h-4.5 w-4.5" />
+              </span>
+              <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                StudySprint
+              </span>
+            </button>
+
+            {/* Desktop Tab Nav */}
+            <nav
+              aria-label="Primary navigation"
+              className="hidden xl:flex items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-slate-100/70 p-1 backdrop-blur-md dark:border-sky-400/15 dark:bg-[#0A132F]/75"
+            >
+              {NAV_TABS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateTab(item.id)}
+                    className={`relative inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'text-white'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-sky-200'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="ss-top-nav-pill"
+                        transition={{ duration: 0.24, ease: EASE_PREMIUM }}
+                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#0EA5E9] shadow-sm shadow-sky-500/30"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {item.compactLabel ? (
+                      <>
+                        <span className="relative z-10 2xl:hidden">{item.compactLabel}</span>
+                        <span className="relative z-10 hidden 2xl:inline">{item.label}</span>
+                      </>
+                    ) : (
+                      <span className="relative z-10">{item.label}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Controls */}
+            <div data-tour="theme-settings" className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => startFullTour(0)}
+                className="hidden md:inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border border-indigo-200/90 bg-indigo-50/80 px-3 text-xs font-semibold text-[#1E3A8A] backdrop-blur-md transition-all hover:border-sky-400 hover:bg-sky-50 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-sky-200 dark:hover:border-sky-400/60"
+              >
+                <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>How to Use This Website</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200/90 bg-white/80 text-slate-700 backdrop-blur-md transition-colors hover:border-sky-400 hover:bg-sky-50 dark:border-sky-400/20 dark:bg-[#0B1432]/80 dark:text-slate-200 dark:hover:border-sky-400/60"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4 text-sky-300" />
+                ) : (
+                  <Moon className="h-4 w-4 text-indigo-700" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTab('admin')}
+                className={`hidden sm:inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl border px-3 text-xs font-semibold backdrop-blur-md transition-colors ${
+                  activeTab === 'admin'
+                    ? 'border-[#6D28D9] bg-[#6D28D9] text-white shadow-sm shadow-violet-500/30'
+                    : 'border-slate-200/90 bg-white/80 text-slate-700 hover:border-sky-400 hover:text-[#1E3A8A] dark:border-sky-400/20 dark:bg-[#0B1432]/80 dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:text-sky-200'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Admin</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={scrollToLogSession}
+                className="hidden sm:inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl px-3.5 text-xs font-semibold text-white electric-cta"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Log Session</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((o) => !o)}
+                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200/90 bg-white/85 text-slate-700 xl:hidden dark:border-sky-400/20 dark:bg-[#0B1432]/85 dark:text-slate-200"
+              >
+                {mobileMenuOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile & Tablet Glass Drawer */}
+          <AnimatePresence>
+            {mobileMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22, ease: EASE_PREMIUM }}
+                className="overflow-hidden border-t border-slate-200/80 bg-white/94 backdrop-blur-xl xl:hidden dark:border-sky-400/15 dark:bg-[#060D24]/95"
+              >
+                <div className="grid grid-cols-2 gap-2 px-4 py-3.5 sm:grid-cols-3">
+                  {NAV_TABS.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigateTab(item.id)}
+                        className={`flex h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#0EA5E9] text-white shadow-sm'
+                            : 'border border-slate-200/70 bg-slate-50/80 text-slate-700 hover:border-sky-300 dark:border-sky-400/15 dark:bg-[#0B1432]/80 dark:text-slate-200'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      startFullTour(0);
+                    }}
+                    className="col-span-2 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 text-xs font-semibold text-[#1E3A8A] sm:col-span-1 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-sky-200"
+                  >
+                    <GraduationCap className="h-4 w-4 shrink-0" />
+                    <span className="truncate">How to Use This Website</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTab('admin')}
+                    className={`flex h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                      activeTab === 'admin'
+                        ? 'bg-[#6D28D9] text-white'
+                        : 'border border-slate-200/70 bg-slate-50/80 text-slate-700 hover:border-sky-300 dark:border-sky-400/15 dark:bg-[#0B1432]/80 dark:text-slate-200'
+                    }`}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Admin</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={scrollToLogSession}
+                    className="flex h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-xs font-semibold text-white electric-cta"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>Log Session</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </header>
+
+        {/* Main Workspace */}
+        <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-5 sm:px-6 sm:pt-8">
+          <AnimatePresence mode="wait">
+            {activeTab === 'dashboard' && (
+              <motion.div
+                key="tab-dashboard"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+                className="space-y-8"
+              >
+                {/* Futuristic Glassmorphism Hero Banner */}
+                <section
+                  aria-label="StudySprint overview"
+                  data-tour="hero-overview"
+                  className="glass-surface relative overflow-hidden rounded-3xl p-6 sm:p-9"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/70 to-transparent"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-24 -right-12 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl animate-float-gentle dark:bg-sky-500/22"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -bottom-28 left-12 h-72 w-72 rounded-full bg-purple-400/20 blur-3xl animate-float-gentle-alt dark:bg-violet-600/24"
+                  />
+
+                  <div className="relative z-10 flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
+                    <div className="max-w-2xl space-y-4">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0284C7] dark:text-sky-300">
+                        <Sparkles className="h-3.5 w-3.5 text-[#6D28D9] dark:text-violet-300" aria-hidden="true" />
+                        <span>Maharashtra SSC Class 10</span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-600 dark:text-slate-300">AI-Powered EdTech & Study Planner</span>
+                      </div>
+
+                      <h1
+                        className="text-3xl font-extrabold tracking-tight leading-[1.08] text-slate-900 sm:text-4xl lg:text-[2.85rem] dark:text-white"
+                        style={{ textWrap: 'balance' }}
+                      >
+                        Turn Daily Study Into{' '}
+                        <span className="bg-gradient-to-r from-[#1E3A8A] via-[#7C3AED] to-[#0EA5E9] bg-clip-text text-transparent dark:from-sky-300 dark:via-violet-300 dark:to-blue-400">
+                          SSC Board Mastery.
+                        </span>
+                      </h1>
+
+                      <p className="max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300/95">
+                        Log daily sessions, track your 7-day target, explore all 9 Balbharati Class 10 subjects, solve timed mock exams, and ask the SSC AI Tutor anytime.
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={scrollToLogSession}
+                          className="group inline-flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-5 text-sm font-semibold text-white electric-cta"
+                        >
+                          <span>Log Study Session</span>
+                          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateTab('subjects')}
+                          className="inline-flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300/90 bg-white/80 px-5 text-sm font-semibold text-slate-800 backdrop-blur-md transition-all hover:border-sky-400 hover:bg-sky-50/70 btn-premium dark:border-sky-400/25 dark:bg-[#070E26]/75 dark:text-slate-100 dark:hover:border-sky-400/60 dark:hover:bg-[#0D1A3D]"
+                        >
+                          <span>Browse 9 SSC Subjects</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startFullTour(0)}
+                          className="inline-flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-indigo-200/90 bg-indigo-50/85 px-4 text-sm font-semibold text-[#1E3A8A] backdrop-blur-md transition-all hover:border-sky-400 hover:bg-sky-50 btn-premium dark:border-violet-400/35 dark:bg-violet-500/18 dark:text-sky-200 dark:hover:border-sky-400/60"
+                        >
+                          <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>How to Use This Website</span>
+                        </button>
+                        {pausedTourStep > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => startFullTour(pausedTourStep)}
+                            className="inline-flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-300/80 bg-sky-50/90 px-4 text-xs font-bold text-[#0369A1] transition-all hover:bg-sky-100 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-300"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                            <span>
+                              Continue Tour ({pausedTourStep + 1}/{FULL_WEBSITE_TOUR_STEPS.length})
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Glassmorphic Hero Metrics */}
+                    <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-auto lg:min-w-[330px]">
+                      <div className="glass-card rounded-2xl p-3.5">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          7d Hours
+                        </div>
+                        <div className="mt-1 font-mono text-xl font-bold text-[#1E3A8A] tabular-nums sm:text-2xl dark:text-sky-300">
+                          <AnimatedCounter
+                            value={metrics.last7DaysHours}
+                            decimals={Number.isInteger(metrics.last7DaysHours) ? 0 : 1}
+                          />
+                          <span className="ml-0.5 text-xs font-medium text-slate-400">h</span>
+                        </div>
+                      </div>
+                      <div className="glass-card rounded-2xl p-3.5">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          Weekly Goal
+                        </div>
+                        <div className="mt-1 font-mono text-xl font-bold text-[#6D28D9] tabular-nums sm:text-2xl dark:text-violet-300">
+                          <AnimatedCounter value={Math.round(metrics.goalProgressPct)} />
+                          <span className="text-xs font-medium text-slate-400">%</span>
+                        </div>
+                      </div>
+                      <div className="glass-card rounded-2xl p-3.5">
+                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          SSC Covered
+                        </div>
+                        <div className="mt-1 font-mono text-xl font-bold text-emerald-600 tabular-nums sm:text-2xl dark:text-emerald-400">
+                          <AnimatedCounter value={sscPct} />
+                          <span className="text-xs font-medium text-slate-400">%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <span className="sr-only">{formatHours(metrics.last7DaysHours)} hours studied</span>
+                </section>
+
+                {/* Daily SSC Overview (Today's Study Plan, Goals, Upcoming Exams, Recent Tutorials) */}
+                <ScrollReveal>
+                  <SscDailyOverview
+                    subjects={platformContent.subjects}
+                    tutorials={platformContent.tutorials}
+                    dailyUpdates={platformContent.dailyUpdates}
+                    progress={sscProgress}
+                    onToggleGoal={toggleDailyGoal}
+                    onAddGoal={addDailyGoal}
+                    onDeleteGoal={deleteDailyGoal}
+                    onAddExam={addUpcomingExam}
+                    onDeleteExam={deleteUpcomingExam}
+                    onNavigateTab={(tab) => navigateTab(tab)}
+                    onOpenTutorial={handleWatchTutorial}
+                  />
+                </ScrollReveal>
+
+                {/* Smart Study Planner Core Dashboard (F5, F6) */}
+                <div id="dashboard" className="scroll-mt-20">
+                  <ScrollReveal delay={0.04}>
+                    <DashboardSection
+                      sessions={sessions}
+                      metrics={metrics}
+                      alerts={alerts}
+                      theme={theme}
+                      onUpdateGoal={setWeeklyGoalHours}
+                      onStartFullTour={startFullTour}
+                      onStartMiniTour={() => startMiniTour('progress')}
+                      pausedTourStep={pausedTourStep}
+                    />
+                  </ScrollReveal>
+                </div>
+
+                {/* Add / Edit Study Session Form (F1, F3) */}
+                <div className="scroll-mt-20">
+                  <ScrollReveal delay={0.05}>
+                    <StudyForm
+                      editingSession={editingSession}
+                      knownSubjects={knownSubjects}
+                      onSave={handleSaveSession}
+                      onCancelEdit={() => setEditingSession(null)}
+                    />
+                  </ScrollReveal>
+                </div>
+
+                {/* Saved History (F2, F3, F4) */}
+                <div id="history" className="scroll-mt-20">
+                  <ScrollReveal delay={0.06}>
+                    <HistorySection
+                      sessions={sessions}
+                      editingId={editingSession?.id ?? null}
+                      onEdit={handleEditSession}
+                      onDelete={handleDeleteSession}
+                      onRestoreSampleData={handleRestoreSampleData}
+                    />
+                  </ScrollReveal>
+                </div>
+              </motion.div>
+            )}
+
+            {activeTab === 'subjects' && (
+              <motion.div
+                key="tab-subjects"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <SubjectsSection
+                  subjects={platformContent.subjects}
+                  completedChapterIds={sscProgress.completedChapterIds}
+                  onToggleChapterComplete={toggleChapterComplete}
+                  onAskTutor={(subjName, chapTitle) =>
+                    openTutorWithContext(subjName, chapTitle)
+                  }
+                  onOpenPapersForSubject={(subjId) => {
+                    setPapersSubjectFilter(subjId);
+                    navigateTab('papers');
+                  }}
+                  onStartMiniTour={() => startMiniTour('subjects')}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'papers' && (
+              <motion.div
+                key="tab-papers"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <SamplePapersSection
+                  subjects={platformContent.subjects}
+                  samplePapers={platformContent.samplePapers}
+                  questions={platformContent.questions}
+                  initialSubjectFilter={papersSubjectFilter}
+                  onContentUpdated={setPlatformContent}
+                  onStartMiniTour={() => startMiniTour('papers')}
+                  onStartMockTest={(subjectId, questionIds, title, durationMin) => {
+                    setTestLaunchConfig({
+                      subjectId,
+                      questionIds,
+                      title: title || 'SSC Mock Exam',
+                      durationMinutes: durationMin || 20,
+                      nonce: Date.now(),
+                    });
+                    navigateTab('test');
+                  }}
+                  onAskTutor={(subjName, topic) =>
+                    openTutorWithContext(subjName, topic, `Solve and explain step-by-step: ${topic}`)
+                  }
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'tutorials' && (
+              <motion.div
+                key="tab-tutorials"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <TutorialsSection
+                  subjects={platformContent.subjects}
+                  tutorials={platformContent.tutorials}
+                  completedVideoIds={sscProgress.completedVideoIds}
+                  recentVideoIds={sscProgress.recentVideoIds}
+                  favoriteVideoIds={sscProgress.favoriteVideoIds}
+                  activeTutorialId={activeTutorialId}
+                  onWatchTutorial={handleWatchTutorial}
+                  onToggleComplete={toggleVideoComplete}
+                  onToggleFavorite={toggleVideoFavorite}
+                  onContentUpdated={setPlatformContent}
+                  onStartMiniTour={() => startMiniTour('tutorials')}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'test' && (
+              <motion.div
+                key="tab-test"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <PracticeTestSection
+                  subjects={platformContent.subjects}
+                  questions={platformContent.questions}
+                  launchConfig={testLaunchConfig}
+                  recentAttempts={sscProgress.testAttempts}
+                  onStartMiniTour={() => startMiniTour('test')}
+                  onRecordAttempt={(attempt) => {
+                    setSscProgress((prev) => ({
+                      ...prev,
+                      testAttempts: [
+                        {
+                          id: `att-${Date.now()}`,
+                          completedAt: Date.now(),
+                          ...attempt,
+                        },
+                        ...prev.testAttempts,
+                      ].slice(0, 12),
+                    }));
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'updates' && (
+              <motion.div
+                key="tab-updates"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <DailyUpdatesSection
+                  dailyUpdates={platformContent.dailyUpdates}
+                  announcements={platformContent.announcements}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'help' && (
+              <motion.div
+                key="tab-help"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <HelpTutorialsSection
+                  progress={tutorialProgress}
+                  onStartFullTour={startFullTour}
+                  onStartMiniTour={startMiniTour}
+                  onNavigateTab={navigateTab}
+                  onResetProgress={() => setTutorialProgress(resetTutorialProgress())}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'admin' && (
+              <motion.div
+                key="tab-admin"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <AdminDashboardSection
+                  content={platformContent}
+                  onContentUpdated={setPlatformContent}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        {/* Global Consistent Platform Footer */}
+        <footer
+          role="contentinfo"
+          className="mt-auto border-t border-slate-200/75 bg-white/70 backdrop-blur-xl dark:border-sky-400/15 dark:bg-[#050B1F]/80"
+        >
+          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
+              <div className="space-y-3 md:col-span-5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#1E3A8A] via-[#6D28D9] to-[#0EA5E9] text-white shadow-md shadow-sky-500/20"
+                    aria-hidden="true"
+                  >
+                    <BookOpen className="h-4.5 w-4.5" />
+                  </span>
+                  <div>
+                    <div className="font-display text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+                      StudySprint
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-500 dark:text-sky-300/80">
+                      Maharashtra State Board Class 10 (SSC)
+                    </div>
+                  </div>
+                </div>
+                <p className="max-w-md text-xs leading-relaxed text-slate-600 dark:text-slate-300/85">
+                  An open-access study planner and Class 10 SSC revision platform with Balbharati subjects in English and Marathi, sample papers, video lessons, timed mock exams, and the SSC AI Tutor.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => startFullTour(0)}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white electric-cta"
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Take a Tour</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTab('help')}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3 text-xs font-semibold text-slate-700 hover:border-sky-400 dark:border-sky-400/20 dark:bg-[#0B1432]/80 dark:text-slate-200"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>How to Use This Website</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 md:col-span-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Study Workspace
+                </h3>
+                <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                  {NAV_TABS.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigateTab(item.id)}
+                        className="cursor-pointer font-medium text-slate-600 transition-colors hover:text-[#1E3A8A] dark:text-slate-300 dark:hover:text-sky-300"
+                      >
+                        {item.label}
+                      </button>
+                    </li>
+                  ))}
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigateTab('admin')}
+                      className="cursor-pointer font-medium text-slate-600 transition-colors hover:text-[#1E3A8A] dark:text-slate-300 dark:hover:text-sky-300"
+                    >
+                      Admin Manager
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="space-y-2.5 md:col-span-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Official Maharashtra Board Links
+                </h3>
+                <ul className="space-y-1.5 text-xs">
+                  {OFFICIAL_BOARD_PORTALS.map((portal) => (
+                    <li key={portal.url}>
+                      <a
+                        href={portal.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-medium text-slate-600 transition-colors hover:text-[#0284C7] dark:text-slate-300 dark:hover:text-sky-300"
+                      >
+                        <span>{portal.name}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-col items-start justify-between gap-2 border-t border-slate-200/70 pt-5 text-[11px] text-slate-500 sm:flex-row sm:items-center dark:border-sky-400/10 dark:text-slate-400">
+              <span>
+                StudySprint · Built for Maharashtra SSC Class 10 Students · Zero login required.
+              </span>
+              <span>
+                Study sessions, quiz scores & tour progress save locally in your browser.
+              </span>
+            </div>
+          </div>
+        </footer>
+
+        {/* Floating AI Study Assistant accessible from every page */}
+        <AiTutorWidget
+          externalContext={tutorContext}
+          forceOpenNonce={tutorForceOpenNonce}
+          forceCloseNonce={tutorForceCloseNonce}
+          onStartMiniTour={() => startMiniTour('tutor')}
+        />
+      </div>
+    </MotionConfig>
+  );
+}
