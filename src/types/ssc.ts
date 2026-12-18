@@ -50,6 +50,8 @@ export interface SscSubject {
   chapters: SscChapter[];
 }
 
+export type QuestionCategoryTag = 'Important' | 'Application' | 'Conceptual' | 'Exam-Style';
+
 export interface QuestionBankItem {
   id: string;
   subjectId: SscSubjectId;
@@ -58,6 +60,8 @@ export interface QuestionBankItem {
   difficulty: DifficultyLevel;
   kind: QuestionKind;
   marks: number;
+  categoryTag?: QuestionCategoryTag;
+  qualityReviewed?: boolean;
   question: string;
   options?: string[]; // 4 options when kind === 'mcq'
   correctOptionIndex?: number; // 0..3 when kind === 'mcq'
@@ -99,6 +103,84 @@ export interface DailyQuizItem {
   correctIndex: number;
   explanation: string;
   subjectLabel: string;
+}
+
+export type BrainChallengeCategory =
+  | 'Mathematical Reasoning'
+  | 'Logical Reasoning'
+  | 'Science Puzzles'
+  | 'English Vocabulary'
+  | 'General Knowledge'
+  | 'Memory Challenges'
+  | 'Pattern Recognition'
+  | 'Critical Thinking';
+
+export interface BrainChallengeItem {
+  id: string;
+  category: BrainChallengeCategory;
+  difficulty: DifficultyLevel;
+  title: string;
+  instructions: string;
+  prompt: string;
+  memorySequence?: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+}
+
+export type DailyChallengeActivityType =
+  | 'maths'
+  | 'science'
+  | 'language'
+  | 'gk'
+  | 'reasoning';
+
+export interface DailyChallengeActivityItem {
+  id: string;
+  type: DailyChallengeActivityType;
+  subjectLabel: string;
+  title: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ScheduledDailyQuiz {
+  dateKey: string;
+  title: string;
+  questionIds: string[];
+}
+
+export interface MysteryQuestionConfig {
+  id: string;
+  dateKey: string;
+  subjectId: SscSubjectId;
+  subjectLabel: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+}
+
+export type AchievementId =
+  | 'first-step'
+  | 'quick-learner'
+  | 'maths-master'
+  | 'science-explorer'
+  | 'perfect-champion'
+  | 'consistent-learner'
+  | 'quiz-champion'
+  | 'knowledge-master'
+  | 'daily-hero';
+
+export interface AchievementDefinition {
+  id: AchievementId;
+  title: string;
+  description: string;
+  conditionLabel: string;
+  targetValue: number;
+  enabled: boolean;
 }
 
 export interface DailyEducationalUpdates {
@@ -151,6 +233,11 @@ export interface PlatformContent {
   tutorials: VideoTutorial[];
   dailyUpdates: DailyEducationalUpdates;
   announcements: PlatformAnnouncement[];
+  scheduledDailyQuizzes?: ScheduledDailyQuiz[];
+  dailyChallenges?: Record<string, DailyChallengeActivityItem[]>;
+  mysteryQuestions?: MysteryQuestionConfig[];
+  achievementDefinitions?: AchievementDefinition[];
+  contentVersion?: number;
   updatedAt: number;
 }
 
@@ -166,6 +253,88 @@ export interface UpcomingExamItem {
   title: string;
   subjectName: string;
   date: string; // YYYY-MM-DD
+}
+
+export interface XpTransaction {
+  id: string;
+  source:
+    | 'mcq'
+    | 'perfect-quiz'
+    | 'daily-challenge'
+    | 'chapter-test'
+    | 'brain-challenge'
+    | 'mystery-question'
+    | 'speed-test';
+  label: string;
+  amount: number;
+  timestamp: number;
+  dateKey: string;
+}
+
+export interface DailyQuizAttempt {
+  id: string;
+  dateKey: string;
+  score: number;
+  total: number;
+  accuracyPct: number;
+  timeSpentSeconds: number;
+  xpEarned: number;
+  rewardClaimed: boolean;
+  answers: Record<string, number>;
+  questionIds: string[];
+  completedAt: number;
+}
+
+export interface DailyChallengeProgressRecord {
+  dateKey: string;
+  completedIndices: number[];
+  selectedAnswers: Record<string, number>;
+  correctIndices: number[];
+  completedAll: boolean;
+  rewardClaimed: boolean;
+  completedAt?: number;
+}
+
+export interface MysteryAttemptRecord {
+  dateKey: string;
+  questionId: string;
+  selectedIndex: number;
+  correct: boolean;
+  xpEarned: number;
+  completedAt: number;
+}
+
+export interface BrainChallengeAttempt {
+  id: string;
+  questionId: string;
+  category: BrainChallengeCategory;
+  difficulty: DifficultyLevel;
+  selectedIndex: number;
+  correct: boolean;
+  xpEarned: number;
+  completedAt: number;
+}
+
+export interface SpeedTestAttempt {
+  id: string;
+  difficulty: DifficultyLevel;
+  correctCount: number;
+  incorrectCount: number;
+  score: number;
+  accuracyPct: number;
+  timeTakenSeconds: number;
+  xpEarned: number;
+  completedAt: number;
+}
+
+export interface BadgeUnlockRecord {
+  id: AchievementId;
+  unlockedAt: number;
+}
+
+export interface SubjectPerformanceStat {
+  answered: number;
+  correct: number;
 }
 
 export interface SscStudentProgress {
@@ -185,4 +354,103 @@ export interface SscStudentProgress {
     percentage: number;
     completedAt: number;
   }[];
+  dailyQuizAnswers?: Record<string, number>;
+  // Gamification & Learning Analytics (Server-validated, Zero-start)
+  totalXp?: number;
+  xpTransactions?: XpTransaction[];
+  xpRewardedQuestionIds?: string[];
+  dailyQuizHistory?: DailyQuizAttempt[];
+  dailyChallengeProgress?: Record<string, DailyChallengeProgressRecord>;
+  mysteryAttempts?: Record<string, MysteryAttemptRecord>;
+  brainChallengeHistory?: BrainChallengeAttempt[];
+  brainRewardedIds?: string[];
+  speedTestHistory?: SpeedTestAttempt[];
+  speedTestBestScore?: number;
+  activeDates?: string[];
+  unlockedBadges?: BadgeUnlockRecord[];
+  subjectPerformance?: Record<string, SubjectPerformanceStat>;
+  chapterPerformance?: Record<string, SubjectPerformanceStat>;
+  leaderboardAnonymous?: boolean;
+  schemaVersion?: number;
 }
+
+export interface StudentProfileSummary {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: number;
+}
+
+export interface StudentLevelInfo {
+  level: number;
+  name: string;
+  currentXp: number;
+  minXpForLevel: number;
+  nextLevelXp: number | null;
+  progressPct: number;
+}
+
+export interface StudentStatsSummary {
+  studyHours: number;
+  totalStudyMinutes?: number;
+  totalScore: number;
+  totalPossibleScore?: number;
+  completedChapters: number;
+  totalChapters?: number;
+  learningProgressPct: number;
+  quizzesCompleted: number;
+  examsAttempted: number;
+  averageMarksPct: number;
+  achievements: number;
+  totalAchievementsAvailable?: number;
+  totalXp: number;
+  xpToday: number;
+  level: StudentLevelInfo;
+  streakDays: number;
+  totalQuestionsAnswered: number;
+  totalCorrectAnswers: number;
+  totalIncorrectAnswers: number;
+  accuracyPct: number;
+  bestQuizScorePct: number;
+}
+
+export interface QuizBattleParticipant {
+  studentId: string;
+  displayName: string;
+  joinedAt: number;
+  submittedAt?: number;
+  answers?: Record<string, number>;
+  score?: number;
+  total?: number;
+  accuracyPct?: number;
+  timeTakenSeconds?: number;
+}
+
+export interface QuizBattleRoom {
+  code: string;
+  subjectId: string;
+  difficulty: DifficultyLevel;
+  durationSeconds: number;
+  questionIds: string[];
+  createdAt: number;
+  createdBy: string;
+  status: 'waiting' | 'active' | 'completed';
+  participants: QuizBattleParticipant[];
+  winnerStudentId?: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  displayName: string;
+  isCurrentUser: boolean;
+  totalXp: number;
+  level: number;
+  levelName: string;
+  quizzesCompleted: number;
+  accuracyPct: number;
+  challengesCompleted: number;
+  periodXp: number;
+  rankDelta: number;
+}
+
+

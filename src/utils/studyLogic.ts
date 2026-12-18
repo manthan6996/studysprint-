@@ -122,6 +122,13 @@ export function formatDuration(minutes: number): string {
   return `${h}h ${m}m`;
 }
 
+export function formatHoursMinutes(totalMinutes: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(totalMinutes) ? totalMinutes : 0));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${h} ${h === 1 ? 'hour' : 'hours'} ${m} ${m === 1 ? 'minute' : 'minutes'}`;
+}
+
 export function validateStudyForm(values: StudyFormValues): StudyFormErrors {
   const errors: StudyFormErrors = {};
 

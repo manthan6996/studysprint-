@@ -122,6 +122,7 @@ interface AnimatedProgressBarProps {
   completed?: boolean;
   ariaLabel?: string;
   trackClassName?: string;
+  fillClassName?: string;
 }
 
 export function AnimatedProgressBar({
@@ -129,6 +130,7 @@ export function AnimatedProgressBar({
   completed = false,
   ariaLabel = 'Progress',
   trackClassName = 'h-3 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-[#040919]/90 border border-slate-200/90 dark:border-sky-400/15',
+  fillClassName,
 }: AnimatedProgressBarProps) {
   const clamped = Math.max(0, Math.min(100, percentage));
 
@@ -143,9 +145,11 @@ export function AnimatedProgressBar({
     >
       <motion.div
         className={`relative h-full overflow-hidden rounded-full progress-sheen ${
-          completed
-            ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400'
-            : 'bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#38BDF8]'
+          fillClassName
+            ? fillClassName
+            : completed
+              ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400'
+              : 'bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#38BDF8]'
         }`}
         initial={{ width: 0 }}
         animate={{ width: `${clamped}%` }}

@@ -129,9 +129,15 @@ export function TutorialsSection({
     setActionBusy(true);
     setStatusMsg(null);
     try {
-      const res = await fetch('/api/admin/tutorials/load-samples', { method: 'POST' });
+      const res = await fetch('/api/admin/tutorials/load-samples', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'StudySprint' },
+      });
       const data = (await res.json()) as { addedCount?: number; error?: string };
-      if (!res.ok) throw new Error(data.error || 'Could not load sample tutorials.');
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not load sample tutorials.');
+      }
       await refreshContent();
       setStatusMsg({
         type: 'ok',
@@ -157,7 +163,11 @@ export function TutorialsSection({
     try {
       const res = await fetch('/api/admin/tutorials', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'StudySprint',
+        },
         body: JSON.stringify({
           title: vidTitle,
           subjectId: vidSubject,
@@ -168,7 +178,9 @@ export function TutorialsSection({
         }),
       });
       const data = (await res.json()) as VideoTutorial & { error?: string };
-      if (!res.ok) throw new Error(data.error || 'Failed to add tutorial.');
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to add tutorial.');
+      }
       await refreshContent();
       onWatchTutorial(data.id);
       setVidTitle('');

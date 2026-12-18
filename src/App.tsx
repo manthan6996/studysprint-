@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   ClipboardCheck,
   ExternalLink,
@@ -18,10 +19,14 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Swords,
+  Trophy,
   X,
 } from 'lucide-react';
 import { AdminDashboardSection } from './components/AdminDashboardSection';
 import { AiTutorWidget, TutorContextPayload } from './components/AiTutorWidget';
+import { AnalyticsLeaderboardSection } from './components/AnalyticsLeaderboardSection';
+import { ChallengesArenaSection } from './components/ChallengesArenaSection';
 import { DailyUpdatesSection } from './components/DailyUpdatesSection';
 import { DashboardSection } from './components/DashboardSection';
 import { useGuidedTour } from './components/GuidedTourEngine';
@@ -38,21 +43,33 @@ import {
   ActiveTestLaunchConfig,
   PracticeTestSection,
 } from './components/PracticeTestSection';
+import { SampleDetailsSection } from './components/SampleDetailsSection';
 import { SamplePapersSection } from './components/SamplePapersSection';
 import { SscDailyOverview } from './components/SscDailyOverview';
 import { StudyForm } from './components/StudyForm';
 import { SubjectsSection } from './components/SubjectsSection';
 import { TutorialsSection } from './components/TutorialsSection';
+import { DEFAULT_ACHIEVEMENT_DEFINITIONS } from './data/sscChallengeData';
 import { INITIAL_PLATFORM_CONTENT, OFFICIAL_BOARD_PORTALS } from './data/sscSeedData';
 import { AppTabId, FULL_WEBSITE_TOUR_STEPS } from './data/tutorialData';
-import { PlatformContent, SscStudentProgress } from './types/ssc';
+import {
+  BadgeUnlockRecord,
+  PlatformContent,
+  QuestionBankItem,
+  SscStudentProgress,
+  StudentStatsSummary,
+} from './types/ssc';
 import { ConfidenceLevel, StudySession } from './types/study';
+import {
+  applyLocalChapterCompletion,
+  applyLocalPracticeTestResult,
+  computeLocalStudentStats,
+} from './utils/localGamification';
 import {
   loadStudentProgress,
   saveStudentProgress,
 } from './utils/sscProgressStorage';
 import {
-  createSampleSessions,
   loadSessions,
   loadTheme,
   loadWeeklyGoal,
@@ -61,6 +78,7 @@ import {
   saveWeeklyGoal,
   ThemeMode,
 } from './utils/storage';
+import { syncAnonymousLeaderboardScore } from './utils/studentAccountApi';
 import { formatHours, getDashboardMetrics, getSmartAlerts } from './utils/studyLogic';
 import {
   completeFullTour,
@@ -75,7 +93,7 @@ import {
 type PageTab = AppTabId;
 
 const NAV_TABS: {
-  id: Exclude<PageTab, 'admin'>;
+  id: Exclude<PageTab, 'admin' | 'sample-details'>;
   label: string;
   compactLabel?: string;
   icon: typeof LayoutDashboard;
@@ -84,9 +102,11 @@ const NAV_TABS: {
   { id: 'subjects', label: 'SSC Subjects', compactLabel: 'Subjects', icon: GraduationCap },
   { id: 'papers', label: 'Sample Papers', compactLabel: 'Papers', icon: FileText },
   { id: 'tutorials', label: 'Tutorials', icon: PlayCircle },
-  { id: 'test', label: 'Practice Test', icon: ClipboardCheck },
+  { id: 'test', label: 'Practice Test', compactLabel: 'Tests', icon: ClipboardCheck },
+  { id: 'challenges', label: 'Challenges Arena', compactLabel: 'Challenges', icon: Swords },
+  { id: 'analytics', label: 'Analytics & Ranks', compactLabel: 'Analytics', icon: Trophy },
   { id: 'updates', label: 'Daily Updates', compactLabel: 'Updates', icon: Newspaper },
-  { id: 'help', label: 'Help & Tutorials', compactLabel: 'Help & Tours', icon: HelpCircle },
+  { id: 'help', label: 'Help & Tutorials', compactLabel: 'Help', icon: HelpCircle },
 ];
 
 const TAB_PAGE_TITLES: Record<PageTab, string> = {
@@ -95,19 +115,22 @@ const TAB_PAGE_TITLES: Record<PageTab, string> = {
   papers: 'SSC Sample Papers & Question Bank | StudySprint',
   tutorials: 'SSC Class 10 Video Tutorials | StudySprint',
   test: 'Timed Online SSC Practice Test | StudySprint',
+  challenges: 'Daily Quiz, Brain Challenge, Maths Speed & Quiz Battles | StudySprint',
+  analytics: 'XP Levels, Achievements, Learning Analytics & Leaderboard | StudySprint',
   updates: 'Daily Educational Updates & Quick Quiz | StudySprint',
   help: 'How to Use StudySprint — Interactive Tours & Help',
+  'sample-details': 'Sample Student Details (Sample Benchmark) | StudySprint',
   admin: 'Content Manager (Admin) | StudySprint',
 };
 
 export default function App() {
-  // Smart Study Planner state (local browser persistence, zero login required)
+  // Smart Study Planner state (zero-start in browser localStorage)
   const [sessions, setSessions] = useState<StudySession[]>(() => loadSessions());
   const [weeklyGoalHours, setWeeklyGoalHours] = useState<number>(() => loadWeeklyGoal());
   const [editingSession, setEditingSession] = useState<StudySession | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
 
-  // Maharashtra SSC Class 10 platform content & personal progress
+  // Maharashtra SSC Class 10 platform content & browser-local progress
   const [platformContent, setPlatformContent] = useState<PlatformContent>(
     INITIAL_PLATFORM_CONTENT
   );
@@ -130,6 +153,35 @@ export default function App() {
   const [tutorialProgress, setTutorialProgress] = useState<TutorialProgressState>(() =>
     loadTutorialProgress()
   );
+
+  const [badgeToast, setBadgeToast] = useState<string | null>(null);
+
+  const handleGamificationUpdated = useCallback(
+    (payload: {
+      sscProgress?: SscStudentProgress;
+      stats?: StudentStatsSummary;
+      newlyUnlockedBadges?: BadgeUnlockRecord[];
+    }) => {
+      if (payload.sscProgress) {
+        setSscProgress(payload.sscProgress);
+      }
+      if (payload.newlyUnlockedBadges && payload.newlyUnlockedBadges.length > 0) {
+        const defs =
+          platformContent.achievementDefinitions || DEFAULT_ACHIEVEMENT_DEFINITIONS;
+        const titles = payload.newlyUnlockedBadges
+          .map((b) => defs.find((d) => d.id === b.id)?.title || b.id)
+          .join(', ');
+        setBadgeToast(`Achievement Unlocked: ${titles}`);
+      }
+    },
+    [platformContent.achievementDefinitions]
+  );
+
+  useEffect(() => {
+    if (!badgeToast) return;
+    const t = window.setTimeout(() => setBadgeToast(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [badgeToast]);
 
   // Fetch latest curated platform content from Express backend
   useEffect(() => {
@@ -156,6 +208,7 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
+  // Persist student sessions, weekly goal, and SSC progress locally in browser
   useEffect(() => {
     saveSessions(sessions);
   }, [sessions]);
@@ -315,23 +368,31 @@ export default function App() {
     if (editingSession?.id === id) setEditingSession(null);
   };
 
-  const handleRestoreSampleData = () => {
-    setSessions(createSampleSessions());
-    setEditingSession(null);
-  };
-
   // SSC Student Progress Mutations
   const toggleChapterComplete = (chapterId: string) => {
-    setSscProgress((prev) => {
-      const exists = prev.completedChapterIds.includes(chapterId);
-      return {
-        ...prev,
-        completedChapterIds: exists
-          ? prev.completedChapterIds.filter((id) => id !== chapterId)
-          : [...prev.completedChapterIds, chapterId],
-      };
+    const res = applyLocalChapterCompletion(sscProgress, platformContent, chapterId);
+    handleGamificationUpdated({
+      sscProgress: res.nextProgress,
+      newlyUnlockedBadges: res.newlyUnlockedBadges,
     });
   };
+
+  const handleCompletePracticeTest = useCallback(
+    (input: {
+      title: string;
+      subjectId: string;
+      questions: QuestionBankItem[];
+      answers: Record<string, number>;
+    }) => {
+      const res = applyLocalPracticeTestResult(sscProgress, platformContent, input);
+      handleGamificationUpdated({
+        sscProgress: res.nextProgress,
+        newlyUnlockedBadges: res.newlyUnlockedBadges,
+      });
+      return { xpEarned: res.xpEarned };
+    },
+    [sscProgress, platformContent, handleGamificationUpdated]
+  );
 
   const toggleDailyGoal = (goalId: string) => {
     setSscProgress((prev) => ({
@@ -424,15 +485,59 @@ export default function App() {
     });
   };
 
-  const totalChapters = platformContent.subjects.reduce(
-    (s, subj) => s + subj.chapters.length,
-    0
+  const resolvedStudentStats: StudentStatsSummary = useMemo(
+    () => computeLocalStudentStats(sessions, sscProgress, platformContent),
+    [sessions, sscProgress, platformContent]
   );
-  const completedChaptersCount = sscProgress.completedChapterIds.filter((id) =>
-    platformContent.subjects.some((s) => s.chapters.some((c) => c.id === id))
-  ).length;
-  const sscPct =
-    totalChapters > 0 ? Math.round((completedChaptersCount / totalChapters) * 100) : 0;
+
+  const liveStudentStats = useMemo(
+    () => ({
+      studyTimeHours: resolvedStudentStats.studyHours,
+      totalStudyMinutes:
+        resolvedStudentStats.totalStudyMinutes ??
+        sessions.reduce((sum, s) => sum + s.minutes, 0),
+      totalScore: resolvedStudentStats.totalScore,
+      totalPossibleScore: resolvedStudentStats.totalPossibleScore ?? 0,
+      completedChapters: resolvedStudentStats.completedChapters,
+      totalChapters:
+        resolvedStudentStats.totalChapters ??
+        platformContent.subjects.reduce((sum, subj) => sum + subj.chapters.length, 0),
+      learningProgressPct: resolvedStudentStats.learningProgressPct,
+      quizzesCompleted: resolvedStudentStats.quizzesCompleted,
+      examsAttempted: resolvedStudentStats.examsAttempted,
+      averageMarksPct: resolvedStudentStats.averageMarksPct,
+      totalQuestionsAnswered: resolvedStudentStats.totalQuestionsAnswered,
+      totalCorrectAnswers: resolvedStudentStats.totalCorrectAnswers,
+      totalIncorrectAnswers: resolvedStudentStats.totalIncorrectAnswers,
+      totalXp: resolvedStudentStats.totalXp,
+      levelNumber: resolvedStudentStats.level.level,
+      levelName: resolvedStudentStats.level.name,
+      levelProgressPct: resolvedStudentStats.level.progressPct,
+      achievementsUnlocked: resolvedStudentStats.achievements,
+      totalAchievementsAvailable:
+        resolvedStudentStats.totalAchievementsAvailable ??
+        (platformContent.achievementDefinitions || DEFAULT_ACHIEVEMENT_DEFINITIONS).filter(
+          (d) => d.enabled
+        ).length,
+    }),
+    [resolvedStudentStats, sessions, platformContent.subjects, platformContent.achievementDefinitions]
+  );
+
+  const sscPct = resolvedStudentStats.learningProgressPct;
+
+  useEffect(() => {
+    const hasActivity =
+      resolvedStudentStats.totalXp > 0 ||
+      resolvedStudentStats.quizzesCompleted > 0 ||
+      resolvedStudentStats.examsAttempted > 0;
+    if (!hasActivity) return;
+    const t = window.setTimeout(() => {
+      void syncAnonymousLeaderboardScore(resolvedStudentStats, sscProgress).catch(() => {
+        // Ignore transient offline sync issues
+      });
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [resolvedStudentStats, sscProgress]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -802,7 +907,13 @@ export default function App() {
                       sessions={sessions}
                       metrics={metrics}
                       alerts={alerts}
+                      liveStats={liveStudentStats}
+                      serverStats={resolvedStudentStats}
                       theme={theme}
+                      onOpenChallenges={() => navigateTab('challenges')}
+                      onOpenAnalytics={() => navigateTab('analytics')}
+                      onOpenSubjects={() => navigateTab('subjects')}
+                      onOpenTests={() => navigateTab('test')}
                       onUpdateGoal={setWeeklyGoalHours}
                       onStartFullTour={startFullTour}
                       onStartMiniTour={() => startMiniTour('progress')}
@@ -831,7 +942,6 @@ export default function App() {
                       editingId={editingSession?.id ?? null}
                       onEdit={handleEditSession}
                       onDelete={handleDeleteSession}
-                      onRestoreSampleData={handleRestoreSampleData}
                     />
                   </ScrollReveal>
                 </div>
@@ -936,6 +1046,7 @@ export default function App() {
                   launchConfig={testLaunchConfig}
                   recentAttempts={sscProgress.testAttempts}
                   onStartMiniTour={() => startMiniTour('test')}
+                  onCompletePracticeTest={handleCompletePracticeTest}
                   onRecordAttempt={(attempt) => {
                     setSscProgress((prev) => ({
                       ...prev,
@@ -953,6 +1064,45 @@ export default function App() {
               </motion.div>
             )}
 
+            {activeTab === 'challenges' && (
+              <motion.div
+                key="tab-challenges"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <ChallengesArenaSection
+                  subjects={platformContent.subjects}
+                  content={platformContent}
+                  sscProgress={sscProgress}
+                  onGamificationUpdated={handleGamificationUpdated}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'analytics' && (
+              <motion.div
+                key="tab-analytics"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <AnalyticsLeaderboardSection
+                  subjects={platformContent.subjects}
+                  content={platformContent}
+                  studentStats={resolvedStudentStats}
+                  sscProgress={sscProgress}
+                  theme={theme}
+                  onGamificationUpdated={handleGamificationUpdated}
+                  onNavigateChallenges={() => navigateTab('challenges')}
+                />
+              </motion.div>
+            )}
+
             {activeTab === 'updates' && (
               <motion.div
                 key="tab-updates"
@@ -965,6 +1115,22 @@ export default function App() {
                 <DailyUpdatesSection
                   dailyUpdates={platformContent.dailyUpdates}
                   announcements={platformContent.announcements}
+                  savedQuizAnswers={sscProgress.dailyQuizAnswers || {}}
+                  onSelectQuizAnswer={(quizId, optionIndex) => {
+                    setSscProgress((prev) => ({
+                      ...prev,
+                      dailyQuizAnswers: {
+                        ...(prev.dailyQuizAnswers || {}),
+                        [quizId]: optionIndex,
+                      },
+                    }));
+                  }}
+                  onResetQuizAnswers={() => {
+                    setSscProgress((prev) => ({
+                      ...prev,
+                      dailyQuizAnswers: {},
+                    }));
+                  }}
                 />
               </motion.div>
             )}
@@ -984,6 +1150,22 @@ export default function App() {
                   onStartMiniTour={startMiniTour}
                   onNavigateTab={navigateTab}
                   onResetProgress={() => setTutorialProgress(resetTutorialProgress())}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'sample-details' && (
+              <motion.div
+                key="tab-sample-details"
+                variants={PAGE_TRANSITION_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
+              >
+                <SampleDetailsSection
+                  theme={theme}
+                  onBackToDashboard={() => navigateTab('dashboard')}
                 />
               </motion.div>
             )}
@@ -1113,6 +1295,21 @@ export default function App() {
             </div>
           </div>
         </footer>
+
+        {/* Newly Unlocked Badge Toast */}
+        <AnimatePresence>
+          {badgeToast && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className="fixed bottom-5 left-5 z-50 flex items-center gap-2.5 rounded-2xl border border-emerald-400/60 bg-slate-950/95 px-4 py-3 text-xs font-bold text-white shadow-xl backdrop-blur-md"
+            >
+              <Award className="h-4 w-4 text-emerald-400" />
+              <span>{badgeToast}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Floating AI Study Assistant accessible from every page */}
         <AiTutorWidget

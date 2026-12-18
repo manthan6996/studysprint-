@@ -1,26 +1,64 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import {
+  BRAIN_CHALLENGE_BANK,
+  DEFAULT_ACHIEVEMENT_DEFINITIONS,
+} from './src/data/sscChallengeData.ts';
 import { INITIAL_PLATFORM_CONTENT } from './src/data/sscSeedData.ts';
 import type {
+  AchievementDefinition,
+  DailyChallengeActivityItem,
   DailyEducationalUpdates,
+  DifficultyLevel,
+  MysteryQuestionConfig,
   PlatformAnnouncement,
   PlatformContent,
   QuestionBankItem,
+  QuestionCategoryTag,
   SamplePaper,
   SscChapter,
   SscSubject,
   VideoTutorial,
 } from './src/types/ssc.ts';
 import { extractYouTubeId, sanitizeExternalHttpUrl } from './src/utils/youtube.ts';
+import { computeLevelInfo } from './src/data/sscChallengeData.ts';
+import {
+  generateMathsSpeedChallengeSet,
+  getAchievementDefs,
+  getDailyChallengeForDate,
+  getDailyQuizForDate,
+  getMysteryQuestionForDate,
+  getTodayDateKey,
+  gradeSpeedChallengeSubmission,
+} from './src/server/gamificationEngine.ts';
+import { createQuizBattleStore } from './src/server/quizBattleStore.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const REPO_DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
+function resolveWritableDataDir(): string {
+  if (IS_VERCEL) {
+    return path.resolve(os.tmpdir(), 'studysprint-data');
+  }
+  try {
+    fs.mkdirSync(REPO_DATA_DIR, { recursive: true });
+    fs.accessSync(REPO_DATA_DIR, fs.constants.W_OK);
+    return REPO_DATA_DIR;
+  } catch {
+    return path.resolve(os.tmpdir(), 'studysprint-data');
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const STORE_PATH = path.resolve(DATA_DIR, 'platform-store.json');
+const READONLY_SEED_STORE_PATH = path.resolve(REPO_DATA_DIR, 'platform-store.json');
 
 interface PersistedStore {
   content: PlatformContent;
@@ -74,20 +112,78 @@ function cloneInitialContent(): PlatformContent {
   return JSON.parse(JSON.stringify(INITIAL_PLATFORM_CONTENT)) as PlatformContent;
 }
 
+function upgradeContentIfNeeded(content: PlatformContent): { content: PlatformContent; changed: boolean } {
+  let changed = false;
+  const existingQIds = new Set(content.questions.map((q) => q.id));
+  const mergedQuestions = [...content.questions];
+
+  for (const seedQ of INITIAL_PLATFORM_CONTENT.questions) {
+    if (!existingQIds.has(seedQ.id)) {
+      mergedQuestions.push(seedQ);
+      existingQIds.add(seedQ.id);
+      changed = true;
+    }
+  }
+
+  if (!Array.isArray(content.achievementDefinitions) || content.achievementDefinitions.length === 0) {
+    changed = true;
+  }
+  if (!Array.isArray(content.scheduledDailyQuizzes)) changed = true;
+  if (!content.dailyChallenges || typeof content.dailyChallenges !== 'object') changed = true;
+  if (!Array.isArray(content.mysteryQuestions)) changed = true;
+  if ((content.contentVersion ?? 0) < 2) changed = true;
+
+  if (!changed) {
+    return { content, changed: false };
+  }
+
+  return {
+    content: {
+      ...content,
+      questions: mergedQuestions,
+      scheduledDailyQuizzes: Array.isArray(content.scheduledDailyQuizzes)
+        ? content.scheduledDailyQuizzes
+        : [],
+      dailyChallenges:
+        content.dailyChallenges && typeof content.dailyChallenges === 'object'
+          ? content.dailyChallenges
+          : {},
+      mysteryQuestions: Array.isArray(content.mysteryQuestions) ? content.mysteryQuestions : [],
+      achievementDefinitions:
+        Array.isArray(content.achievementDefinitions) && content.achievementDefinitions.length > 0
+          ? content.achievementDefinitions
+          : JSON.parse(JSON.stringify(DEFAULT_ACHIEVEMENT_DEFINITIONS)),
+      contentVersion: 2,
+    },
+    changed: true,
+  };
+}
+
 function loadStore(): PersistedStore {
   ensureStorageDirs();
-  if (!fs.existsSync(STORE_PATH)) {
+  const sourcePath = fs.existsSync(STORE_PATH)
+    ? STORE_PATH
+    : fs.existsSync(READONLY_SEED_STORE_PATH)
+      ? READONLY_SEED_STORE_PATH
+      : null;
+
+  if (!sourcePath) {
     const initial: PersistedStore = { content: cloneInitialContent() };
     fs.writeFileSync(STORE_PATH, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
   }
   try {
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
+    const raw = fs.readFileSync(sourcePath, 'utf8');
     const parsed = JSON.parse(raw) as PersistedStore;
     if (!parsed || !parsed.content || !Array.isArray(parsed.content.subjects)) {
       return { content: cloneInitialContent() };
     }
-    return { content: parsed.content };
+    const { content, changed } = upgradeContentIfNeeded(parsed.content);
+    const nextStore = { content };
+    if (changed || sourcePath !== STORE_PATH) {
+      saveStore(nextStore);
+    }
+    return nextStore;
   } catch {
     return { content: cloneInitialContent() };
   }
@@ -101,12 +197,85 @@ function saveStore(nextStore: PersistedStore): void {
 }
 
 const store: PersistedStore = loadStore();
+const battleStore = createQuizBattleStore(DATA_DIR);
+
+interface OpenLeaderboardEntry {
+  playerId: string;
+  displayName: string;
+  anonymous: boolean;
+  totalXp: number;
+  quizzesCompleted: number;
+  accuracyPct: number;
+  challengesCompleted: number;
+  xpTransactions: { amount: number; dateKey: string }[];
+  updatedAt: number;
+}
+
+const OPEN_LEADERBOARD_PATH = path.resolve(DATA_DIR, 'open-leaderboard.json');
+
+function loadOpenLeaderboard(): OpenLeaderboardEntry[] {
+  try {
+    if (!fs.existsSync(OPEN_LEADERBOARD_PATH)) return [];
+    const raw = fs.readFileSync(OPEN_LEADERBOARD_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as OpenLeaderboardEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveOpenLeaderboard(entries: OpenLeaderboardEntry[]): void {
+  ensureStorageDirs();
+  const tmpPath = `${OPEN_LEADERBOARD_PATH}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(entries.slice(0, 200), null, 2), 'utf8');
+  fs.renameSync(tmpPath, OPEN_LEADERBOARD_PATH);
+}
+
+function resolveBrowserPlayer(req: Request): { playerId: string; displayName: string } {
+  const rawId = req.get('x-player-id') || '';
+  const cleanId = /^[a-zA-Z0-9_-]{6,64}$/.test(rawId)
+    ? rawId
+    : `anon-${crypto.createHash('sha256').update(req.ip || 'local').digest('hex').slice(0, 12)}`;
+  const rawAlias = (req.get('x-player-alias') || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+  const tag = cleanId.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || 'SSC1';
+  return {
+    playerId: cleanId,
+    displayName: rawAlias || `SSC Scholar #${tag}`,
+  };
+}
+
+function isAllowedMutationOrigin(req: Request): boolean {
+  const origin = req.get('origin');
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const expectedHost = (req.get('x-forwarded-host') || req.get('host') || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      if (!expectedHost || originHost !== expectedHost) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  const hasCustomHeader = req.get('x-requested-with') === 'StudySprint';
+  return Boolean(origin || hasCustomHeader);
+}
 
 function asNonEmptyString(val: unknown, maxLen = 4000): string | null {
   if (typeof val !== 'string') return null;
   const trimmed = val.trim();
   if (!trimmed || trimmed.length > maxLen) return null;
   return trimmed;
+}
+
+function sanitizeCategoryTag(val: unknown): QuestionCategoryTag | undefined {
+  if (val === 'Important' || val === 'Application' || val === 'Conceptual' || val === 'Exam-Style') {
+    return val;
+  }
+  return undefined;
 }
 
 function extractInteractionText(interaction: unknown): string {
@@ -127,8 +296,12 @@ function extractInteractionText(interaction: unknown): string {
           parts.push(record.text.trim());
         } else if (Array.isArray(record.content)) {
           for (const block of record.content) {
-            if (block && typeof block === 'object' && typeof (block as { text?: unknown }).text === 'string') {
-              parts.push(((block as { text: string }).text).trim());
+            if (
+              block &&
+              typeof block === 'object' &&
+              typeof (block as { text?: unknown }).text === 'string'
+            ) {
+              parts.push((block as { text: string }).text.trim());
             }
           }
         }
@@ -139,13 +312,517 @@ function extractInteractionText(interaction: unknown): string {
   return '';
 }
 
-async function startServer(): Promise<void> {
+function requireSameOrigin(req: Request, res: Response, next: NextFunction): void {
+  if (!isAllowedMutationOrigin(req) && req.method !== 'GET') {
+    res.status(403).json({ error: 'Invalid request origin.' });
+    return;
+  }
+  next();
+}
+
+export async function createApp(): Promise<Express> {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '16mb' }));
 
   // Public content endpoint
   app.get('/api/content', (_req: Request, res: Response) => {
     res.json(store.content);
+  });
+
+  // --- Open Daily Quiz, Daily Challenge, Mystery Question, Brain Challenge & Maths Speed Test ---
+
+  app.get('/api/challenges/today', (_req: Request, res: Response) => {
+    const dateKey = getTodayDateKey();
+    const quiz = getDailyQuizForDate(store.content, dateKey);
+    const challenge = getDailyChallengeForDate(store.content, dateKey);
+    const mystery = getMysteryQuestionForDate(store.content, dateKey);
+
+    res.json({
+      dateKey,
+      dailyQuiz: {
+        dateKey: quiz.dateKey,
+        title: quiz.title,
+        questions: quiz.questions.map((q) => ({
+          id: q.id,
+          subjectId: q.subjectId,
+          chapterTitle: q.chapterTitle,
+          difficulty: q.difficulty,
+          categoryTag: q.categoryTag,
+          question: q.question,
+          options: q.options || [],
+        })),
+      },
+      dailyChallenge: {
+        dateKey: challenge.dateKey,
+        activities: challenge.activities.map((a) => ({
+          id: a.id,
+          type: a.type,
+          subjectLabel: a.subjectLabel,
+          title: a.title,
+          question: a.question,
+          options: a.options,
+        })),
+      },
+      mysteryQuestion: {
+        id: mystery.id,
+        dateKey: mystery.dateKey,
+        subjectId: mystery.subjectId,
+        subjectLabel: mystery.subjectLabel,
+        question: mystery.question,
+        options: mystery.options,
+      },
+      achievementDefinitions: getAchievementDefs(store.content),
+    });
+  });
+
+  app.post('/api/challenges/daily-quiz/submit', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const dateKey = getTodayDateKey();
+    const answers =
+      req.body?.answers && typeof req.body.answers === 'object'
+        ? (req.body.answers as Record<string, number>)
+        : {};
+    const timeSpentSeconds = Math.max(1, Math.min(3600, Number(req.body?.timeSpentSeconds) || 1));
+
+    const dailyQuiz = getDailyQuizForDate(store.content, dateKey);
+    let score = 0;
+    const breakdown = dailyQuiz.questions.map((q) => {
+      const sel = typeof answers[q.id] === 'number' ? answers[q.id] : null;
+      const correctIdx = typeof q.correctOptionIndex === 'number' ? q.correctOptionIndex : 0;
+      const correct = sel === correctIdx;
+      if (correct) score += 1;
+      return {
+        questionId: q.id,
+        selectedIndex: sel,
+        correctIndex: correctIdx,
+        correct,
+        explanation: q.solution,
+      };
+    });
+    const total = dailyQuiz.questions.length;
+    const accuracyPct = total > 0 ? Math.round((score / total) * 100) : 0;
+
+    res.json({
+      attempt: {
+        id: `dq-${Date.now()}`,
+        dateKey,
+        score,
+        total,
+        accuracyPct,
+        timeSpentSeconds,
+        xpEarned: 0,
+        rewardClaimed: true,
+        answers,
+        questionIds: dailyQuiz.questions.map((q) => q.id),
+        completedAt: Date.now(),
+      },
+      breakdown,
+    });
+  });
+
+  app.post('/api/challenges/daily-challenge/answer', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const dateKey = getTodayDateKey();
+    const activityIndex = Number(req.body?.activityIndex);
+    const selectedIndex = Number(req.body?.selectedIndex);
+
+    if (
+      !Number.isInteger(activityIndex) ||
+      activityIndex < 0 ||
+      activityIndex > 4 ||
+      !Number.isInteger(selectedIndex) ||
+      selectedIndex < 0 ||
+      selectedIndex > 3
+    ) {
+      res.status(400).json({ error: 'Valid activityIndex (0-4) and selectedIndex (0-3) are required.' });
+      return;
+    }
+
+    const { activities } = getDailyChallengeForDate(store.content, dateKey);
+    const act = activities[activityIndex];
+    res.json({
+      correct: selectedIndex === act.correctIndex,
+      correctIndex: act.correctIndex,
+      explanation: act.explanation,
+    });
+  });
+
+  app.post('/api/challenges/mystery/submit', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const dateKey = getTodayDateKey();
+    const selectedIndex = Number(req.body?.selectedIndex);
+    if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) {
+      res.status(400).json({ error: 'Please select an answer option (0-3).' });
+      return;
+    }
+
+    const mystery = getMysteryQuestionForDate(store.content, dateKey);
+    res.json({
+      attempt: {
+        dateKey,
+        questionId: mystery.id,
+        selectedIndex,
+        correct: selectedIndex === mystery.correctIndex,
+        xpEarned: 0,
+        completedAt: Date.now(),
+      },
+      correctIndex: mystery.correctIndex,
+      explanation: mystery.explanation,
+    });
+  });
+
+  app.get('/api/challenges/brain', (_req: Request, res: Response) => {
+    res.json({
+      puzzles: BRAIN_CHALLENGE_BANK.map((b) => ({
+        id: b.id,
+        category: b.category,
+        difficulty: b.difficulty,
+        title: b.title,
+        instructions: b.instructions,
+        prompt: b.prompt,
+        memorySequence: b.memorySequence,
+        options: b.options,
+      })),
+    });
+  });
+
+  app.post('/api/challenges/brain/submit', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const questionId = asNonEmptyString(req.body?.questionId, 80);
+    const selectedIndex = Number(req.body?.selectedIndex);
+    if (!questionId || !Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) {
+      res.status(400).json({ error: 'Valid questionId and selectedIndex (0-3) are required.' });
+      return;
+    }
+
+    const puzzle = BRAIN_CHALLENGE_BANK.find((b) => b.id === questionId);
+    if (!puzzle) {
+      res.status(404).json({ error: 'Brain Challenge puzzle not found.' });
+      return;
+    }
+    res.json({
+      correct: selectedIndex === puzzle.correctIndex,
+      correctIndex: puzzle.correctIndex,
+      explanation: puzzle.explanation,
+    });
+  });
+
+  app.post('/api/challenges/speed/start', (req: Request, res: Response) => {
+    const rawDiff = req.body?.difficulty;
+    const difficulty: DifficultyLevel =
+      rawDiff === 'Easy' || rawDiff === 'Hard' ? rawDiff : 'Medium';
+    const generated = generateMathsSpeedChallengeSet(difficulty, 24);
+    res.json(generated);
+  });
+
+  app.post('/api/challenges/speed/submit', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const challengeToken = asNonEmptyString(req.body?.challengeToken, 8000);
+    const responses = Array.isArray(req.body?.responses) ? req.body.responses : [];
+    const timeTakenSeconds = Number(req.body?.timeTakenSeconds) || 60;
+
+    if (!challengeToken) {
+      res.status(400).json({ error: 'Missing challengeToken.' });
+      return;
+    }
+
+    const tempProgress = { speedTestHistory: [], speedTestBestScore: 0 };
+    try {
+      const result = gradeSpeedChallengeSubmission(tempProgress as never, store.content, {
+        challengeToken,
+        responses,
+        timeTakenSeconds,
+      });
+      res.json({
+        attempt: result.attempt,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not verify speed challenge.',
+      });
+    }
+  });
+
+  // --- Open Quiz Battle Endpoints (Browser Player ID, No Login Required) ---
+
+  function formatBattleRoomPayload(room: ReturnType<typeof battleStore.getRoom>, includeSolutions: boolean) {
+    if (!room) return null;
+    const byId = new Map(store.content.questions.map((q) => [q.id, q]));
+    const questions = room.questionIds
+      .map((id) => byId.get(id))
+      .filter((q): q is QuestionBankItem => Boolean(q))
+      .map((q) => ({
+        id: q.id,
+        subjectId: q.subjectId,
+        chapterTitle: q.chapterTitle,
+        difficulty: q.difficulty,
+        question: q.question,
+        options: q.options || [],
+        ...(includeSolutions
+          ? { correctOptionIndex: q.correctOptionIndex, solution: q.solution }
+          : {}),
+      }));
+
+    return {
+      room: {
+        ...room,
+        participants: room.participants.map((p) => ({
+          studentId: p.studentId,
+          displayName: p.displayName,
+          joinedAt: p.joinedAt,
+          submittedAt: p.submittedAt,
+          score: p.score,
+          total: p.total,
+          accuracyPct: p.accuracyPct,
+          timeTakenSeconds: p.timeTakenSeconds,
+        })),
+      },
+      questions,
+      ephemeralNotice: IS_VERCEL
+        ? 'Note: On ephemeral serverless deployments without a shared external database, live cross-device Quiz Battles require shared cloud persistence; single-server instances share room codes seamlessly.'
+        : undefined,
+    };
+  }
+
+  app.get('/api/battles', (req: Request, res: Response) => {
+    const player = resolveBrowserPlayer(req);
+    res.json({
+      rooms: battleStore.listRoomsForStudent(player.playerId),
+    });
+  });
+
+  app.post('/api/battles/create', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const player = resolveBrowserPlayer(req);
+    const subjectId = asNonEmptyString(req.body?.subjectId, 40) || 'all';
+    const rawDiff = req.body?.difficulty;
+    const difficulty =
+      rawDiff === 'Easy' || rawDiff === 'Medium' || rawDiff === 'Hard' ? rawDiff : 'All';
+    const durationSeconds = Number(req.body?.durationSeconds) || 90;
+
+    const result = battleStore.createRoom({
+      hostId: player.playerId,
+      hostDisplayName: player.displayName,
+      subjectId,
+      difficulty,
+      durationSeconds,
+      content: store.content,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json(formatBattleRoomPayload(result.room, false));
+  });
+
+  app.post('/api/battles/join', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const player = resolveBrowserPlayer(req);
+    const code = asNonEmptyString(req.body?.code, 16);
+    if (!code) {
+      res.status(400).json({ error: 'Please enter a valid 6-character battle code.' });
+      return;
+    }
+    const result = battleStore.joinRoom({
+      code,
+      studentId: player.playerId,
+      displayName: player.displayName,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const studentSubmitted = Boolean(
+      result.room.participants.find((p) => p.studentId === player.playerId)?.submittedAt
+    );
+    res.json(formatBattleRoomPayload(result.room, studentSubmitted));
+  });
+
+  app.get('/api/battles/:code', (req: Request, res: Response) => {
+    const player = resolveBrowserPlayer(req);
+    const room = battleStore.getRoom(String(req.params.code || ''));
+    if (!room) {
+      res.status(404).json({ error: 'Battle room not found.' });
+      return;
+    }
+    const studentSubmitted = Boolean(
+      room.participants.find((p) => p.studentId === player.playerId)?.submittedAt
+    );
+    res.json(formatBattleRoomPayload(room, studentSubmitted || room.status === 'completed'));
+  });
+
+  app.post('/api/battles/:code/submit', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const player = resolveBrowserPlayer(req);
+    const answers =
+      req.body?.answers && typeof req.body.answers === 'object'
+        ? (req.body.answers as Record<string, number>)
+        : {};
+    const timeTakenSeconds = Number(req.body?.timeTakenSeconds) || 90;
+
+    const result = battleStore.submitAnswers({
+      code: String(req.params.code || ''),
+      studentId: player.playerId,
+      answers,
+      timeTakenSeconds,
+      content: store.content,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(formatBattleRoomPayload(result.room, true));
+  });
+
+  // --- Open Anonymous Leaderboard Endpoints ---
+
+  app.post('/api/leaderboard/sync', (req: Request, res: Response) => {
+    if (!isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const player = resolveBrowserPlayer(req);
+    const totalXp = Math.max(0, Math.min(200000, Math.floor(Number(req.body?.totalXp) || 0)));
+    const quizzesCompleted = Math.max(0, Math.min(5000, Math.floor(Number(req.body?.quizzesCompleted) || 0)));
+    const accuracyPct = Math.max(0, Math.min(100, Math.round(Number(req.body?.accuracyPct) || 0)));
+    const challengesCompleted = Math.max(0, Math.min(5000, Math.floor(Number(req.body?.challengesCompleted) || 0)));
+    const anonymous = Boolean(req.body?.anonymous);
+    const xpTransactions = Array.isArray(req.body?.xpTransactions)
+      ? req.body.xpTransactions
+          .filter(
+            (t: unknown): t is { amount: number; dateKey: string } =>
+              Boolean(t) &&
+              typeof (t as { amount?: unknown }).amount === 'number' &&
+              typeof (t as { dateKey?: unknown }).dateKey === 'string'
+          )
+          .slice(0, 60)
+      : [];
+
+    const board = loadOpenLeaderboard().filter((e) => e.playerId !== player.playerId);
+    if (totalXp > 0 || quizzesCompleted > 0 || challengesCompleted > 0) {
+      board.unshift({
+        playerId: player.playerId,
+        displayName: player.displayName,
+        anonymous,
+        totalXp,
+        quizzesCompleted,
+        accuracyPct,
+        challengesCompleted,
+        xpTransactions,
+        updatedAt: Date.now(),
+      });
+    }
+    saveOpenLeaderboard(board);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/leaderboard', (req: Request, res: Response) => {
+    const viewer = resolveBrowserPlayer(req);
+    const period =
+      req.query.period === 'weekly' || req.query.period === 'monthly' ? req.query.period : 'overall';
+    const sortBy =
+      req.query.sort === 'quiz' || req.query.sort === 'challenge' ? req.query.sort : 'xp';
+
+    const todayKey = getTodayDateKey();
+    const dtNow = new Date(`${todayKey}T00:00:00Z`);
+    const cutoff =
+      period === 'weekly'
+        ? new Date(dtNow.getTime() - 6 * 86400000).toISOString().slice(0, 10)
+        : period === 'monthly'
+          ? new Date(dtNow.getTime() - 29 * 86400000).toISOString().slice(0, 10)
+          : '';
+
+    const rawBoard = loadOpenLeaderboard();
+    const rows = rawBoard.map((item) => {
+      const levelInfo = computeLevelInfo(item.totalXp);
+      const tag = item.playerId.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || 'SSC1';
+      const periodXp = cutoff
+        ? (item.xpTransactions || [])
+            .filter((t) => t.dateKey >= cutoff)
+            .reduce((sum, t) => sum + t.amount, 0)
+        : item.totalXp;
+
+      return {
+        playerId: item.playerId,
+        displayName: item.anonymous ? `SSC Scholar #${tag}` : item.displayName,
+        isCurrentUser: item.playerId === viewer.playerId,
+        totalXp: item.totalXp,
+        level: levelInfo.level,
+        levelName: levelInfo.name,
+        quizzesCompleted: item.quizzesCompleted,
+        accuracyPct: item.accuracyPct,
+        challengesCompleted: item.challengesCompleted,
+        periodXp,
+        rankDelta: 0,
+      };
+    });
+
+    rows.sort((a, b) => {
+      if (sortBy === 'quiz') {
+        if (b.accuracyPct !== a.accuracyPct) return b.accuracyPct - a.accuracyPct;
+        if (b.quizzesCompleted !== a.quizzesCompleted) return b.quizzesCompleted - a.quizzesCompleted;
+        return b.totalXp - a.totalXp;
+      }
+      if (sortBy === 'challenge') {
+        if (b.challengesCompleted !== a.challengesCompleted) {
+          return b.challengesCompleted - a.challengesCompleted;
+        }
+        return b.totalXp - a.totalXp;
+      }
+      if (period !== 'overall' && b.periodXp !== a.periodXp) {
+        return b.periodXp - a.periodXp;
+      }
+      if (b.totalXp !== a.totalXp) return b.totalXp - a.totalXp;
+      return b.accuracyPct - a.accuracyPct;
+    });
+
+    const entries = rows.slice(0, 50).map((row, idx) => ({
+      rank: idx + 1,
+      displayName: row.displayName,
+      isCurrentUser: row.isCurrentUser,
+      totalXp: row.totalXp,
+      level: row.level,
+      levelName: row.levelName,
+      quizzesCompleted: row.quizzesCompleted,
+      accuracyPct: row.accuracyPct,
+      challengesCompleted: row.challengesCompleted,
+      periodXp: row.periodXp,
+      rankDelta: 0,
+    }));
+    const currentUserEntry = entries.find((e) => e.isCurrentUser) || null;
+
+    res.json({
+      period,
+      sortBy,
+      totalStudents: rows.length,
+      currentUserRank: currentUserEntry?.rank ?? null,
+      entries,
+    });
   });
 
   // Serve validated uploaded PDFs safely
@@ -258,9 +935,9 @@ Response rules:
     }
   });
 
-  // --- Content Management Endpoints (No password gate) ---
+  // --- Open Content Management Endpoints (No Login Required) ---
 
-  app.post('/api/admin/upload-pdf', (req: Request, res: Response) => {
+  app.post('/api/admin/upload-pdf', requireSameOrigin, (req: Request, res: Response) => {
     const filenameRaw = asNonEmptyString(req.body?.filename, 140) || 'study-material.pdf';
     const base64Raw = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
     const cleanedBase64 = base64Raw.replace(/^data:application\/pdf;base64,/, '').trim();
@@ -297,7 +974,7 @@ Response rules:
     res.status(201).json({ url: `/api/uploads/${safeFilename}`, filename: safeFilename });
   });
 
-  app.post('/api/admin/sample-papers', (req: Request, res: Response) => {
+  app.post('/api/admin/sample-papers', requireSameOrigin, (req: Request, res: Response) => {
     const title = asNonEmptyString(req.body?.title, 160);
     const subjectId = asNonEmptyString(req.body?.subjectId, 40) as SamplePaper['subjectId'] | null;
     const difficulty =
@@ -360,7 +1037,7 @@ Response rules:
     res.status(201).json(paper);
   });
 
-  app.delete('/api/admin/sample-papers/:id', (req: Request, res: Response) => {
+  app.delete('/api/admin/sample-papers/:id', requireSameOrigin, (req: Request, res: Response) => {
     const id = req.params.id;
     const before = store.content.samplePapers.length;
     store.content.samplePapers = store.content.samplePapers.filter((p) => p.id !== id);
@@ -373,7 +1050,7 @@ Response rules:
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/tutorials/load-samples', (_req: Request, res: Response) => {
+  app.post('/api/admin/tutorials/load-samples', requireSameOrigin, (_req: Request, res: Response) => {
     const existingIds = new Set(store.content.tutorials.map((t) => t.youtubeId));
     let addedCount = 0;
     for (const sample of VERIFIED_SAMPLE_TUTORIALS) {
@@ -390,7 +1067,7 @@ Response rules:
     res.status(201).json({ addedCount, tutorials: store.content.tutorials });
   });
 
-  app.post('/api/admin/tutorials', (req: Request, res: Response) => {
+  app.post('/api/admin/tutorials', requireSameOrigin, (req: Request, res: Response) => {
     const title = asNonEmptyString(req.body?.title, 180);
     const subjectId = asNonEmptyString(req.body?.subjectId, 40) as VideoTutorial['subjectId'] | null;
     const chapterTitle = asNonEmptyString(req.body?.chapterTitle, 160) || 'General Concept';
@@ -433,7 +1110,7 @@ Response rules:
     res.status(201).json(tutorial);
   });
 
-  app.delete('/api/admin/tutorials/:id', (req: Request, res: Response) => {
+  app.delete('/api/admin/tutorials/:id', requireSameOrigin, (req: Request, res: Response) => {
     const id = req.params.id;
     const before = store.content.tutorials.length;
     store.content.tutorials = store.content.tutorials.filter((t) => t.id !== id);
@@ -446,7 +1123,7 @@ Response rules:
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/chapters', (req: Request, res: Response) => {
+  app.post('/api/admin/chapters', requireSameOrigin, (req: Request, res: Response) => {
     const subjectId = asNonEmptyString(req.body?.subjectId, 40);
     const title = asNonEmptyString(req.body?.title, 180);
     const titleMr = asNonEmptyString(req.body?.titleMr, 180) || title || '';
@@ -488,7 +1165,7 @@ Response rules:
     res.status(201).json(newChapter);
   });
 
-  app.post('/api/admin/subjects', (req: Request, res: Response) => {
+  app.post('/api/admin/subjects', requireSameOrigin, (req: Request, res: Response) => {
     const name = asNonEmptyString(req.body?.name, 100);
     const nameMr = asNonEmptyString(req.body?.nameMr, 100) || name || '';
     const shortName = asNonEmptyString(req.body?.shortName, 40) || name || '';
@@ -526,54 +1203,70 @@ Response rules:
     res.status(201).json(newSubj);
   });
 
-  app.post('/api/admin/questions', (req: Request, res: Response) => {
-    const subjectId = asNonEmptyString(req.body?.subjectId, 40) as QuestionBankItem['subjectId'] | null;
-    const chapterTitle = asNonEmptyString(req.body?.chapterTitle, 140) || 'General';
-    const question = asNonEmptyString(req.body?.question, 800);
-    const solution = asNonEmptyString(req.body?.solution, 1200);
-    const kind =
-      req.body?.kind === 'short' || req.body?.kind === 'long' ? req.body.kind : 'mcq';
+  function validateQuestionPayload(raw: Record<string, unknown>):
+    | { ok: true; data: Omit<QuestionBankItem, 'id'> }
+    | { ok: false; error: string } {
+    const subjectId = asNonEmptyString(raw.subjectId, 40) as QuestionBankItem['subjectId'] | null;
+    const chapterId = asNonEmptyString(raw.chapterId, 60) || undefined;
+    const chapterTitle = asNonEmptyString(raw.chapterTitle, 140) || 'General';
+    const question = asNonEmptyString(raw.question, 800);
+    const solution = asNonEmptyString(raw.solution, 1200);
+    const kind = raw.kind === 'short' || raw.kind === 'long' ? raw.kind : 'mcq';
     const difficulty =
-      req.body?.difficulty === 'Easy' || req.body?.difficulty === 'Hard'
-        ? req.body.difficulty
-        : 'Medium';
-    const marks = Math.min(10, Math.max(1, Number(req.body?.marks) || 1));
+      raw.difficulty === 'Easy' || raw.difficulty === 'Hard' ? raw.difficulty : 'Medium';
+    const marks = Math.min(10, Math.max(1, Number(raw.marks) || 1));
+    const categoryTag = sanitizeCategoryTag(raw.categoryTag);
+    const qualityReviewed = Boolean(raw.qualityReviewed);
 
-    if (!subjectId || !question || !solution) {
-      res.status(400).json({ error: 'Subject, question text, and solution are required.' });
-      return;
+    if (!subjectId || !question || !solution || !store.content.subjects.some((s) => s.id === subjectId)) {
+      return { ok: false, error: 'Valid SSC subject, question text, and solution are required.' };
     }
 
     let options: string[] | undefined;
     let correctOptionIndex: number | undefined;
     if (kind === 'mcq') {
-      const rawOpts = Array.isArray(req.body?.options)
-        ? req.body.options.map((o: unknown) => (typeof o === 'string' ? o.trim() : ''))
+      const rawOpts = Array.isArray(raw.options)
+        ? raw.options.map((o: unknown) => (typeof o === 'string' ? o.trim() : ''))
         : [];
       if (rawOpts.length !== 4 || rawOpts.some((o: string) => !o)) {
-        res.status(400).json({ error: 'MCQ questions require 4 non-empty options.' });
-        return;
+        return { ok: false, error: 'MCQ questions require 4 non-empty options.' };
       }
-      const idx = Number(req.body?.correctOptionIndex);
+      const idx = Number(raw.correctOptionIndex);
       if (!Number.isInteger(idx) || idx < 0 || idx > 3) {
-        res.status(400).json({ error: 'Correct option index must be between 0 and 3.' });
-        return;
+        return { ok: false, error: 'Correct option index must be between 0 and 3.' };
       }
       options = rawOpts;
       correctOptionIndex = idx;
     }
 
+    return {
+      ok: true,
+      data: {
+        subjectId,
+        chapterId,
+        chapterTitle,
+        difficulty,
+        kind,
+        marks,
+        categoryTag,
+        qualityReviewed,
+        question,
+        options,
+        correctOptionIndex,
+        solution,
+      },
+    };
+  }
+
+  app.post('/api/admin/questions', requireSameOrigin, (req: Request, res: Response) => {
+    const validated = validateQuestionPayload(req.body || {});
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
     const item: QuestionBankItem = {
       id: `q-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-      subjectId,
-      chapterTitle,
-      difficulty,
-      kind,
-      marks,
-      question,
-      options,
-      correctOptionIndex,
-      solution,
+      ...validated.data,
     };
 
     store.content.questions.unshift(item);
@@ -582,7 +1275,73 @@ Response rules:
     res.status(201).json(item);
   });
 
-  app.delete('/api/admin/questions/:id', (req: Request, res: Response) => {
+  app.put('/api/admin/questions/:id', requireSameOrigin, (req: Request, res: Response) => {
+    const id = req.params.id;
+    const idx = store.content.questions.findIndex((q) => q.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Question not found.' });
+      return;
+    }
+    const validated = validateQuestionPayload(req.body || {});
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+    const updated: QuestionBankItem = {
+      id,
+      ...validated.data,
+    };
+    store.content.questions[idx] = updated;
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json(updated);
+  });
+
+  app.patch('/api/admin/questions/:id/review', requireSameOrigin, (req: Request, res: Response) => {
+    const id = req.params.id;
+    const idx = store.content.questions.findIndex((q) => q.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Question not found.' });
+      return;
+    }
+    const nextReviewed =
+      typeof req.body?.qualityReviewed === 'boolean'
+        ? req.body.qualityReviewed
+        : !Boolean(store.content.questions[idx].qualityReviewed);
+    store.content.questions[idx] = {
+      ...store.content.questions[idx],
+      qualityReviewed: nextReviewed,
+    };
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json(store.content.questions[idx]);
+  });
+
+  app.post('/api/admin/questions/bulk', requireSameOrigin, (req: Request, res: Response) => {
+    const rows = Array.isArray(req.body?.questions) ? req.body.questions : null;
+    if (!rows || rows.length === 0 || rows.length > 100) {
+      res.status(400).json({ error: 'Provide an array of 1 to 100 question objects.' });
+      return;
+    }
+    const added: QuestionBankItem[] = [];
+    for (let i = 0; i < rows.length; i += 1) {
+      const validated = validateQuestionPayload(rows[i] || {});
+      if (!validated.ok) {
+        res.status(400).json({ error: `Item #${i + 1}: ${validated.error}` });
+        return;
+      }
+      added.push({
+        id: `q-bulk-${Date.now()}-${i}-${crypto.randomBytes(2).toString('hex')}`,
+        ...validated.data,
+      });
+    }
+    store.content.questions.unshift(...added);
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.status(201).json({ addedCount: added.length, questions: added });
+  });
+
+  app.delete('/api/admin/questions/:id', requireSameOrigin, (req: Request, res: Response) => {
     const id = req.params.id;
     const before = store.content.questions.length;
     store.content.questions = store.content.questions.filter((q) => q.id !== id);
@@ -595,7 +1354,172 @@ Response rules:
     res.json({ ok: true });
   });
 
-  app.put('/api/admin/daily-updates', (req: Request, res: Response) => {
+  // Schedule Daily Quiz, Manage Daily Challenge, Mystery Question & Achievements
+  app.put('/api/admin/daily-quiz', requireSameOrigin, (req: Request, res: Response) => {
+    const dateKey = asNonEmptyString(req.body?.dateKey, 20) || getTodayDateKey();
+    const title = asNonEmptyString(req.body?.title, 160) || `Scheduled Daily Quiz · ${dateKey}`;
+    const rawIds = Array.isArray(req.body?.questionIds) ? req.body.questionIds : [];
+    const validMcqIds = new Set(
+      store.content.questions.filter((q) => q.kind === 'mcq').map((q) => q.id)
+    );
+    const questionIds = rawIds.filter(
+      (id: unknown): id is string => typeof id === 'string' && validMcqIds.has(id)
+    );
+
+    if (questionIds.length === 0 || questionIds.length > 10) {
+      res.status(400).json({ error: 'Select between 1 and 10 valid MCQ questions.' });
+      return;
+    }
+
+    const list = [...(store.content.scheduledDailyQuizzes || [])].filter(
+      (s) => s.dateKey !== dateKey
+    );
+    const entry = { dateKey, title, questionIds };
+    list.unshift(entry);
+    store.content.scheduledDailyQuizzes = list.slice(0, 30);
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json(entry);
+  });
+
+  app.put('/api/admin/daily-challenge', requireSameOrigin, (req: Request, res: Response) => {
+    const dateKey = asNonEmptyString(req.body?.dateKey, 20) || getTodayDateKey();
+    const rawActs = Array.isArray(req.body?.activities) ? req.body.activities : null;
+    if (!rawActs || rawActs.length !== 5) {
+      res.status(400).json({ error: 'Daily Challenge requires exactly 5 activities.' });
+      return;
+    }
+
+    const cleaned: DailyChallengeActivityItem[] = [];
+    const types: DailyChallengeActivityItem['type'][] = [
+      'maths',
+      'science',
+      'language',
+      'gk',
+      'reasoning',
+    ];
+    for (let i = 0; i < 5; i += 1) {
+      const a = rawActs[i] || {};
+      const title = asNonEmptyString(a.title, 120);
+      const subjectLabel = asNonEmptyString(a.subjectLabel, 80) || title || types[i];
+      const question = asNonEmptyString(a.question, 600);
+      const explanation = asNonEmptyString(a.explanation, 800);
+      const opts = Array.isArray(a.options)
+        ? a.options.map((o: unknown) => (typeof o === 'string' ? o.trim() : ''))
+        : [];
+      const correctIndex = Number(a.correctIndex);
+      if (
+        !title ||
+        !question ||
+        !explanation ||
+        opts.length !== 4 ||
+        opts.some((o: string) => !o) ||
+        !Number.isInteger(correctIndex) ||
+        correctIndex < 0 ||
+        correctIndex > 3
+      ) {
+        res.status(400).json({ error: `Activity #${i + 1} has incomplete fields or options.` });
+        return;
+      }
+      cleaned.push({
+        id: `dc-${dateKey}-${i + 1}`,
+        type: types[i],
+        subjectLabel,
+        title,
+        question,
+        options: opts as [string, string, string, string],
+        correctIndex,
+        explanation,
+      });
+    }
+
+    store.content.dailyChallenges = {
+      ...(store.content.dailyChallenges || {}),
+      [dateKey]: cleaned,
+    };
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json({ dateKey, activities: cleaned });
+  });
+
+  app.put('/api/admin/mystery-question', requireSameOrigin, (req: Request, res: Response) => {
+    const dateKey = asNonEmptyString(req.body?.dateKey, 20) || getTodayDateKey();
+    const subjectId = asNonEmptyString(req.body?.subjectId, 40) as MysteryQuestionConfig['subjectId'] | null;
+    const question = asNonEmptyString(req.body?.question, 800);
+    const explanation = asNonEmptyString(req.body?.explanation, 1000);
+    const opts = Array.isArray(req.body?.options)
+      ? req.body.options.map((o: unknown) => (typeof o === 'string' ? o.trim() : ''))
+      : [];
+    const correctIndex = Number(req.body?.correctIndex);
+
+    const subj = store.content.subjects.find((s) => s.id === subjectId);
+    if (
+      !subj ||
+      !question ||
+      !explanation ||
+      opts.length !== 4 ||
+      opts.some((o: string) => !o) ||
+      !Number.isInteger(correctIndex) ||
+      correctIndex < 0 ||
+      correctIndex > 3
+    ) {
+      res.status(400).json({ error: 'Valid subject, question, 4 options, correct answer, and explanation are required.' });
+      return;
+    }
+
+    const entry: MysteryQuestionConfig = {
+      id: `mys-${dateKey}-${crypto.randomBytes(2).toString('hex')}`,
+      dateKey,
+      subjectId: subj.id,
+      subjectLabel: subj.name,
+      question,
+      options: opts as [string, string, string, string],
+      correctIndex,
+      explanation,
+    };
+
+    const nextList = (store.content.mysteryQuestions || []).filter((m) => m.dateKey !== dateKey);
+    nextList.unshift(entry);
+    store.content.mysteryQuestions = nextList.slice(0, 30);
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json(entry);
+  });
+
+  app.put('/api/admin/achievements', requireSameOrigin, (req: Request, res: Response) => {
+    const rawDefs = Array.isArray(req.body?.achievementDefinitions)
+      ? req.body.achievementDefinitions
+      : null;
+    if (!rawDefs) {
+      res.status(400).json({ error: 'Invalid achievement definitions array.' });
+      return;
+    }
+    const baseById = new Map(DEFAULT_ACHIEVEMENT_DEFINITIONS.map((d) => [d.id, d]));
+    const updatedDefs: AchievementDefinition[] = [];
+    for (const item of rawDefs) {
+      if (!item || typeof item !== 'object') continue;
+      const base = baseById.get(item.id);
+      if (!base) continue;
+      updatedDefs.push({
+        id: base.id,
+        title: asNonEmptyString(item.title, 80) || base.title,
+        description: asNonEmptyString(item.description, 240) || base.description,
+        conditionLabel: asNonEmptyString(item.conditionLabel, 120) || base.conditionLabel,
+        targetValue: Math.max(1, Math.min(5000, Math.floor(Number(item.targetValue) || base.targetValue))),
+        enabled: typeof item.enabled === 'boolean' ? item.enabled : base.enabled,
+      });
+    }
+    if (updatedDefs.length === 0) {
+      res.status(400).json({ error: 'No valid achievements found to save.' });
+      return;
+    }
+    store.content.achievementDefinitions = updatedDefs;
+    store.content.updatedAt = Date.now();
+    saveStore(store);
+    res.json({ achievementDefinitions: updatedDefs });
+  });
+
+  app.put('/api/admin/daily-updates', requireSameOrigin, (req: Request, res: Response) => {
     const body = req.body as Partial<DailyEducationalUpdates>;
     if (!body || typeof body !== 'object') {
       res.status(400).json({ error: 'Invalid daily updates payload.' });
@@ -610,7 +1534,7 @@ Response rules:
     res.json(store.content.dailyUpdates);
   });
 
-  app.post('/api/admin/announcements', (req: Request, res: Response) => {
+  app.post('/api/admin/announcements', requireSameOrigin, (req: Request, res: Response) => {
     const title = asNonEmptyString(req.body?.title, 180);
     const body = asNonEmptyString(req.body?.body, 800);
     const tag =
@@ -642,7 +1566,7 @@ Response rules:
     res.status(201).json(item);
   });
 
-  app.delete('/api/admin/announcements/:id', (req: Request, res: Response) => {
+  app.delete('/api/admin/announcements/:id', requireSameOrigin, (req: Request, res: Response) => {
     const id = req.params.id;
     const before = store.content.announcements.length;
     store.content.announcements = store.content.announcements.filter((a) => a.id !== id);
@@ -655,19 +1579,19 @@ Response rules:
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/reset-defaults', (_req: Request, res: Response) => {
+  app.post('/api/admin/reset-defaults', requireSameOrigin, (_req: Request, res: Response) => {
     store.content = cloneInitialContent();
     saveStore(store);
     res.json(store.content);
   });
 
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' && !IS_VERCEL) {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
-  } else {
+  } else if (!IS_VERCEL && process.env.NODE_ENV !== 'production') {
     const vite = await import('vite');
     const viteServer = await vite.createServer({
       server: { middlewareMode: true },
@@ -676,12 +1600,18 @@ Response rules:
     app.use(viteServer.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`StudySprint server listening on http://localhost:${PORT}`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start StudySprint server:', err);
-  process.exit(1);
-});
+if (!IS_VERCEL) {
+  createApp()
+    .then((app) => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`StudySprint server listening on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start StudySprint server:', err);
+      process.exit(1);
+    });
+}

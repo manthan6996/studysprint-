@@ -20,6 +20,7 @@ import {
   DifficultyLevel,
   PlatformContent,
   QuestionBankItem,
+  QuestionCategoryTag,
   QuestionKind,
   SamplePaper,
   SscSubject,
@@ -52,6 +53,7 @@ export function SamplePapersSection({
   const [subjectFilter, setSubjectFilter] = useState<string>(initialSubjectFilter);
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
   const [kindFilter, setKindFilter] = useState<'All' | QuestionKind>('All');
+  const [categoryTagFilter, setCategoryTagFilter] = useState<'All' | QuestionCategoryTag>('All');
   const [chapterFilter, setChapterFilter] = useState<string>('all');
 
   useEffect(() => {
@@ -81,7 +83,11 @@ export function SamplePapersSection({
     try {
       const res = await fetch('/api/admin/sample-papers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'StudySprint',
+        },
         body: JSON.stringify({
           title: newPaperTitle,
           subjectId: newPaperSubject,
@@ -93,7 +99,9 @@ export function SamplePapersSection({
         }),
       });
       const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || 'Could not save sample paper.');
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not save sample paper.');
+      }
       const refresh = await fetch('/api/content');
       if (refresh.ok) {
         onContentUpdated((await refresh.json()) as PlatformContent);
@@ -142,6 +150,7 @@ export function SamplePapersSection({
       if (subjectFilter !== 'all' && item.subjectId !== subjectFilter) return false;
       if (difficultyFilter !== 'All' && item.difficulty !== difficultyFilter) return false;
       if (kindFilter !== 'All' && item.kind !== kindFilter) return false;
+      if (categoryTagFilter !== 'All' && item.categoryTag !== categoryTagFilter) return false;
       if (chapterFilter !== 'all' && item.chapterId !== chapterFilter) return false;
       if (
         q &&
@@ -151,7 +160,7 @@ export function SamplePapersSection({
       }
       return true;
     });
-  }, [questions, subjectFilter, difficultyFilter, kindFilter, chapterFilter, searchQuery]);
+  }, [questions, subjectFilter, difficultyFilter, kindFilter, categoryTagFilter, chapterFilter, searchQuery]);
 
   const toggleSolution = (id: string) => {
     setRevealedSolutions((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -516,27 +525,44 @@ export function SamplePapersSection({
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-[#1E325C] dark:bg-[#050A17]">
-            {(['All', 'mcq', 'short', 'long'] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                onClick={() => setKindFilter(kind)}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  kindFilter === kind
-                    ? 'bg-[#1E3A8A] text-white dark:bg-blue-600'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
-                }`}
-              >
-                {kind === 'All'
-                  ? 'All'
-                  : kind === 'mcq'
-                    ? 'MCQs'
-                    : kind === 'short'
-                      ? 'Short'
-                      : 'Long'}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={categoryTagFilter}
+              onChange={(e) =>
+                setCategoryTagFilter(e.target.value as 'All' | QuestionCategoryTag)
+              }
+              aria-label="Filter by question category tag"
+              className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 dark:border-[#1E325C] dark:bg-[#050A17] dark:text-slate-200"
+            >
+              <option value="All">All Tags</option>
+              <option value="Important">Important</option>
+              <option value="Application">Application</option>
+              <option value="Conceptual">Conceptual</option>
+              <option value="Exam-Style">Exam-Style</option>
+            </select>
+
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-[#1E325C] dark:bg-[#050A17]">
+              {(['All', 'mcq', 'short', 'long'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => setKindFilter(kind)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    kindFilter === kind
+                      ? 'bg-[#1E3A8A] text-white dark:bg-blue-600'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {kind === 'All'
+                    ? 'All'
+                    : kind === 'mcq'
+                      ? 'MCQs'
+                      : kind === 'short'
+                        ? 'Short'
+                        : 'Long'}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -557,9 +583,11 @@ export function SamplePapersSection({
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
                     <span className="text-[#6D28D9] dark:text-violet-300">
                       {subjName} · {q.chapterTitle}
+                      {q.categoryTag ? ` · ${q.categoryTag}` : ''}
                     </span>
                     <span className="font-mono text-slate-500 dark:text-slate-400">
                       {q.kind.toUpperCase()} · {q.marks}M · {q.difficulty}
+                      {q.qualityReviewed ? ' · Reviewed' : ''}
                     </span>
                   </div>
 

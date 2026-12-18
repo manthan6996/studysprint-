@@ -9,7 +9,11 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react';
-import { DifficultyLevel, QuestionBankItem, SscSubject } from '../types/ssc';
+import {
+  DifficultyLevel,
+  QuestionBankItem,
+  SscSubject,
+} from '../types/ssc';
 import { MiniTutorialButton } from './MiniTutorialButton';
 
 export interface ActiveTestLaunchConfig {
@@ -40,6 +44,12 @@ interface PracticeTestSectionProps {
     total: number;
     percentage: number;
   }) => void;
+  onCompletePracticeTest?: (input: {
+    title: string;
+    subjectId: string;
+    questions: QuestionBankItem[];
+    answers: Record<string, number>;
+  }) => { xpEarned: number };
   onStartMiniTour: () => void;
 }
 
@@ -49,6 +59,7 @@ export function PracticeTestSection({
   launchConfig,
   recentAttempts,
   onRecordAttempt,
+  onCompletePracticeTest,
   onStartMiniTour,
 }: PracticeTestSectionProps) {
   const mcqPool = useMemo(
@@ -88,7 +99,14 @@ export function PracticeTestSection({
     setPhase('running');
   }, [launchConfig, mcqPool]);
 
-  const finishExam = (qs: QuestionBankItem[], ansMap: Record<string, number>, title: string, subj: string) => {
+  const [lastXpAwarded, setLastXpAwarded] = useState<number>(0);
+
+  const finishExam = (
+    qs: QuestionBankItem[],
+    ansMap: Record<string, number>,
+    title: string,
+    subj: string
+  ) => {
     const score = qs.reduce(
       (sum, q) => sum + (ansMap[q.id] === q.correctOptionIndex ? 1 : 0),
       0
@@ -96,13 +114,25 @@ export function PracticeTestSection({
     const total = qs.length;
     const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
     setPhase('result');
-    onRecordAttempt({
-      title,
-      subjectId: subj,
-      score,
-      total,
-      percentage,
-    });
+
+    if (onCompletePracticeTest) {
+      const result = onCompletePracticeTest({
+        title,
+        subjectId: subj,
+        questions: qs,
+        answers: ansMap,
+      });
+      setLastXpAwarded(result.xpEarned);
+    } else {
+      setLastXpAwarded(0);
+      onRecordAttempt({
+        title,
+        subjectId: subj,
+        score,
+        total,
+        percentage,
+      });
+    }
   };
 
   const answersRef = useRef<Record<string, number>>(answers);
@@ -490,6 +520,11 @@ export function PracticeTestSection({
               <h2 className="text-2xl font-extrabold text-slate-900 tabular-nums dark:text-white">
                 Score: {correctCount} / {examQuestions.length} ({pct}%)
               </h2>
+              {lastXpAwarded > 0 && (
+                <div className="mt-0.5 font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  +{lastXpAwarded} XP Awarded!
+                </div>
+              )}
             </div>
           </div>
 
