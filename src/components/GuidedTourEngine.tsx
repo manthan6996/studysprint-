@@ -3,8 +3,8 @@ import { driver, Driver, DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import {
   AppTabId,
-  FULL_WEBSITE_TOUR_STEPS,
-  MINI_TOURS,
+  getFullWebsiteTourSteps,
+  getMiniTours,
   MiniTourId,
   TourStepConfig,
   TUTORIAL_LIBRARY_MODULES,
@@ -12,6 +12,7 @@ import {
 
 interface UseGuidedTourOptions {
   activeTab: AppTabId;
+  demoDataEnabled?: boolean;
   onNavigateTab: (tab: AppTabId) => void;
   onOpenAiTutor: () => void;
   onCloseAiTutor: () => void;
@@ -32,6 +33,7 @@ async function waitForSelector(selector: string, timeoutMs = 900): Promise<Eleme
 
 export function useGuidedTour({
   activeTab,
+  demoDataEnabled = true,
   onNavigateTab,
   onOpenAiTutor,
   onCloseAiTutor,
@@ -247,17 +249,17 @@ export function useGuidedTour({
 
   const startFullTour = useCallback(
     (startIndex = 0) => {
-      void launchTourSteps(FULL_WEBSITE_TOUR_STEPS, {
+      void launchTourSteps(getFullWebsiteTourSteps(demoDataEnabled), {
         isFullTour: true,
         startIndex,
       });
     },
-    [launchTourSteps]
+    [demoDataEnabled, launchTourSteps]
   );
 
   const startMiniTour = useCallback(
     (tourId: MiniTourId) => {
-      const tour = MINI_TOURS[tourId];
+      const tour = getMiniTours(demoDataEnabled)[tourId];
       if (!tour) return;
       void launchTourSteps(tour.steps, {
         isFullTour: false,
@@ -265,7 +267,7 @@ export function useGuidedTour({
         miniModuleId: tour.moduleId,
       });
     },
-    [launchTourSteps]
+    [demoDataEnabled, launchTourSteps]
   );
 
   return {

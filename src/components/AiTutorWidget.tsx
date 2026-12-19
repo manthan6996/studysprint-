@@ -5,6 +5,8 @@ import {
   Bot,
   Check,
   Copy,
+  Eye,
+  EyeOff,
   HelpCircle,
   Send,
   Sparkles,
@@ -32,6 +34,10 @@ interface AiTutorWidgetProps {
   forceOpenNonce?: number;
   forceCloseNonce?: number;
   onStartMiniTour?: () => void;
+  showDetails?: boolean;
+  onToggleDetails?: () => void;
+  demoDataEnabled: boolean;
+  onToggleDemoData: () => void;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -79,6 +85,8 @@ export function AiTutorWidget({
   forceOpenNonce = 0,
   forceCloseNonce = 0,
   onStartMiniTour,
+  demoDataEnabled,
+  onToggleDemoData,
 }: AiTutorWidgetProps) {
   const [open, setOpen] = useState(false);
   const [language, setLanguage] = useState<'English' | 'Marathi' | 'Hindi'>(() =>
@@ -225,24 +233,49 @@ export function AiTutorWidget({
 
   return (
     <>
-      {/* Floating Button (Bottom-Right across every page) */}
-      <div className="fixed bottom-4 right-4 z-50 sm:bottom-6 sm:right-6">
+      {/* Floating Action Row: SSC AI Tutor + Hide/Show Details Toggle (Bottom-Right across every page) */}
+      <div className="fixed bottom-4 right-4 z-50 flex flex-nowrap items-center gap-2 sm:bottom-6 sm:right-6 sm:gap-2.5">
         <AnimatePresence>
           {!open && (
-            <motion.button
-              type="button"
-              data-tour="ai-tutor-fab"
-              initial={{ opacity: 0, scale: 0.85, y: 12 }}
+            <motion.div
+              key="ai-tutor-action-row"
+              initial={{ opacity: 0, scale: 0.9, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.85, y: 12 }}
+              exit={{ opacity: 0, scale: 0.9, y: 12 }}
               transition={{ duration: 0.22, ease: EASE_PREMIUM }}
-              onClick={() => setOpen(true)}
-              aria-label="Open SSC AI Tutor"
-              className="group flex h-13 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full px-4.5 text-sm font-bold text-white shadow-xl shadow-sky-950/35 electric-cta"
+              className="flex flex-nowrap items-center gap-2 sm:gap-2.5"
             >
-              <Bot className="h-5 w-5" aria-hidden="true" />
-              <span>SSC AI Tutor</span>
-            </motion.button>
+              <button
+                type="button"
+                data-tour="ai-tutor-fab"
+                onClick={() => setOpen(true)}
+                aria-label="Open SSC AI Tutor"
+                className="group inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs font-bold text-white shadow-xl shadow-sky-950/35 electric-cta sm:h-13 sm:gap-2.5 sm:px-4.5 sm:text-sm"
+              >
+                <Bot className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
+                <span>SSC AI Tutor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleDemoData}
+                aria-pressed={demoDataEnabled}
+                aria-label={demoDataEnabled ? 'DEMO DATA: ON. Click to hide sample data.' : 'DEMO DATA: OFF. Click to show sample data.'}
+                data-testid="toggle-demo-data-button"
+                className={`glass-surface btn-premium inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold shadow-xl sm:h-13 sm:gap-2.5 sm:px-4.5 sm:text-sm ${
+                  demoDataEnabled
+                    ? 'border-sky-400/70 text-[#1E3A8A] shadow-sky-900/20 hover:border-sky-400 hover:bg-sky-50/90 dark:border-sky-400/55 dark:text-sky-200 dark:shadow-sky-950/50 dark:hover:border-sky-300/80 dark:hover:bg-[#0E1E44]'
+                    : 'border-slate-300/90 text-slate-600 shadow-slate-900/15 hover:border-sky-400/60 hover:text-[#1E3A8A] dark:border-slate-600/60 dark:text-slate-300 dark:shadow-slate-950/50 dark:hover:border-sky-400/50 dark:hover:text-sky-200'
+                }`}
+              >
+                {demoDataEnabled ? (
+                  <Eye className="h-4 w-4 shrink-0 text-[#0284C7] sm:h-5 sm:w-5 dark:text-sky-300" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="h-4 w-4 shrink-0 text-slate-400 sm:h-5 sm:w-5 dark:text-slate-400" aria-hidden="true" />
+                )}
+                <span>{demoDataEnabled ? 'DEMO DATA: ON' : 'DEMO DATA: OFF'}</span>
+              </button>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>

@@ -452,5 +452,9 @@ export interface LeaderboardEntry {
   periodXp: number;
   rankDelta: number;
 }
-
-
+export interface OfficialBoardPortal {
+  name: string;
+  badge: string;
+  url: string;
+  description: string;
+}

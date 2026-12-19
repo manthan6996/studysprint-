@@ -84,6 +84,7 @@ interface AnalyticsLeaderboardSectionProps {
   studentStats: StudentStatsSummary;
   sscProgress: SscStudentProgress;
   theme: ThemeMode;
+  demoDataEnabled?: boolean;
   onGamificationUpdated: (payload: {
     sscProgress?: SscStudentProgress;
     stats?: StudentStatsSummary;
@@ -175,6 +176,7 @@ export function AnalyticsLeaderboardSection({
   studentStats,
   sscProgress,
   theme,
+  demoDataEnabled = true,
   onGamificationUpdated,
   onNavigateChallenges,
 }: AnalyticsLeaderboardSectionProps) {
@@ -343,6 +345,8 @@ export function AnalyticsLeaderboardSection({
       aria-label="Gamification, XP Levels, Achievements, Analytics & Leaderboard"
       className="space-y-6"
     >
+      {demoDataEnabled && (
+        <>
       {/* Clear Data Separation Notice */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/30 dark:text-amber-100">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
@@ -1415,16 +1419,22 @@ export function AnalyticsLeaderboardSection({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* ================================================================= */}
       {/* PART 2: REAL BROWSER-SAVED STUDENT ACTIVITY (SEPARATE, ZERO-START) */}
       {/* ================================================================= */}
-      <div className="space-y-5 border-t-2 border-dashed border-slate-300/80 pt-6 dark:border-[#1E325C]">
+      <div className={`space-y-5 ${demoDataEnabled ? 'border-t-2 border-dashed border-slate-300/80 pt-6 dark:border-[#1E325C]' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
               <Zap className="h-5 w-5 text-[#0284C7]" aria-hidden="true" />
-              <span>Your Real Browser Activity (Separate from SAMPLE DATA)</span>
+              <span>
+                {demoDataEnabled
+                  ? 'Your Real Browser Activity (Separate from SAMPLE DATA)'
+                  : 'Your Real Student Activity & Progress'}
+              </span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               New students start cleanly at zero. Completing real quizzes, MCQs, practice tests, and challenges automatically updates these browser-saved counters.
@@ -1493,7 +1503,9 @@ export function AnalyticsLeaderboardSection({
                   <span>Live Shared Anonymous Rankings</span>
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Real browser-submitted scores only (separate from the SAMPLE DATA leaderboard above).
+                  {demoDataEnabled
+                    ? 'Real browser-submitted scores only (separate from the SAMPLE DATA leaderboard above).'
+                    : 'Real browser-submitted scores only.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -192,12 +192,12 @@ export function getDashboardMetrics(
   sessions: StudySession[],
   weeklyGoalHours: number
 ): DashboardMetrics {
-  const safeGoal = Number.isFinite(weeklyGoalHours) && weeklyGoalHours > 0 ? weeklyGoalHours : 1;
+  const safeGoal = Number.isFinite(weeklyGoalHours) && weeklyGoalHours > 0 ? weeklyGoalHours : 0;
   const recentSessions = sessions.filter((s) => isInLast7Days(s.date));
   const last7DaysMinutes = recentSessions.reduce((sum, s) => sum + s.minutes, 0);
   const last7DaysHours = last7DaysMinutes / 60;
-  const remainingHours = Math.max(0, safeGoal - last7DaysHours);
-  const goalProgressPct = Math.min(100, (last7DaysHours / safeGoal) * 100);
+  const remainingHours = safeGoal > 0 ? Math.max(0, safeGoal - last7DaysHours) : 0;
+  const goalProgressPct = safeGoal > 0 ? Math.min(100, (last7DaysHours / safeGoal) * 100) : 0;
 
   // Study time per subject (last 7 days)
   const subjectMap = new Map<
@@ -330,23 +330,25 @@ export function getSmartAlerts(
     });
   }
 
-  // 2. Weekly target alert (last 7 days vs weekly goal)
-  if (metrics.remainingHours > 0) {
-    const formatted = formatHours(metrics.remainingHours);
-    const unit = metrics.remainingHours === 1 ? 'hour' : 'hours';
-    alerts.push({
-      id: 'goal-shortfall',
-      tone: metrics.remainingHours >= metrics.weeklyGoalHours * 0.5 ? 'danger' : 'warning',
-      title: 'Weekly goal gap',
-      message: `You're ${formatted} ${unit} short of this week's target.`,
-    });
-  } else {
-    alerts.push({
-      id: 'goal-complete',
-      tone: 'success',
-      title: 'Weekly goal reached',
-      message: `You reached your ${formatHours(metrics.weeklyGoalHours)}-hour target with ${formatHours(metrics.last7DaysHours)} hours logged in the last 7 days!`,
-    });
+  // 2. Weekly target alert (last 7 days vs weekly goal — only when a goal is set)
+  if (metrics.weeklyGoalHours > 0) {
+    if (metrics.remainingHours > 0) {
+      const formatted = formatHours(metrics.remainingHours);
+      const unit = metrics.remainingHours === 1 ? 'hour' : 'hours';
+      alerts.push({
+        id: 'goal-shortfall',
+        tone: metrics.remainingHours >= metrics.weeklyGoalHours * 0.5 ? 'danger' : 'warning',
+        title: 'Weekly goal gap',
+        message: `You're ${formatted} ${unit} short of this week's target.`,
+      });
+    } else {
+      alerts.push({
+        id: 'goal-complete',
+        tone: 'success',
+        title: 'Weekly goal reached',
+        message: `You reached your ${formatHours(metrics.weeklyGoalHours)}-hour target with ${formatHours(metrics.last7DaysHours)} hours logged in the last 7 days!`,
+      });
+    }
   }
 
   // 3. Low-confidence alert (if any subject has lowest recorded confidence <= 2)

@@ -26,6 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { SAMPLE_GAMIFICATION_DATA } from '../data/sampleGamificationData';
 import { SAMPLE_STUDENT_DETAILS } from '../data/sampleStudentData';
 import type { SscSubjectId } from '../types/ssc';
 import type { ThemeMode } from '../utils/storage';
@@ -132,129 +133,73 @@ export function SampleDashboardShowcase({ theme }: SampleDashboardShowcaseProps)
         </div>
       </div>
 
-      {/* 1. Complete Sample Dashboard Statistics (All 13 Required Metrics) */}
-      <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <div className="text-[11px] font-bold tracking-wide text-amber-700 uppercase dark:text-amber-300">
-              SAMPLE DATA · Overall Statistics
+      {/* Average Performance & Exam Performance Summary Strip */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="glass-surface space-y-3 rounded-3xl p-5 lg:col-span-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold tracking-wide text-amber-700 uppercase dark:text-amber-300">
+                SAMPLE DATA · Average Performance
+              </div>
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <TrendingUp className="h-4 w-4 text-[#0284C7]" aria-hidden="true" />
+                <span>Quiz &amp; Exam Average Performance (84%)</span>
+              </h3>
             </div>
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              Sample Dashboard Statistics
-            </h3>
+            <span className="font-mono text-xs font-bold text-[#0284C7] dark:text-sky-300">
+              Avg: 84%
+            </span>
           </div>
-          <span className="font-mono text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
-            Level {overall.currentLevel} · {overall.currentLevelName} · {overall.totalXpEarned.toLocaleString()} XP
-          </span>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={data.studyActivity.monthlyStudyActivity}
+                margin={{ top: 8, right: 10, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="month" tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[60, 100]} tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${Number(v)}%`, 'Average Score']} />
+                <Area type="monotone" dataKey="avgScorePct" stroke="#0EA5E9" strokeWidth={2.5} fill="#0EA5E9" fillOpacity={0.2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 tabular-nums">
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Study Time · SAMPLE DATA
+        <div className="glass-surface space-y-3 rounded-3xl p-5 lg:col-span-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold tracking-wide text-amber-700 uppercase dark:text-amber-300">
+                SAMPLE DATA · Exam Performance
+              </div>
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
+                <Award className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                <span>Timed Mock Exams (15 Attempted)</span>
+              </h3>
             </div>
-            <div className="mt-1 font-mono text-lg font-extrabold text-[#1E3A8A] dark:text-sky-300">
-              {overall.totalStudyHours} hours {overall.totalStudyMinutes} minutes
-            </div>
+            <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-300">
+              15/20 Milestone
+            </span>
           </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Quizzes Completed · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-              {overall.totalQuizzesAttempted}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Exams Attempted · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-              {overall.examsAttempted}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Score · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              {overall.totalScoreMarks}/{overall.totalPossibleMarks} ({overall.overallPercentage}%)
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Achievements · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-[#6D28D9] dark:text-violet-300">
-              {overall.totalAchievementsUnlocked} / {overall.totalAchievementsAvailable}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total Questions Answered · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-slate-900 dark:text-white">
-              {overall.totalQuestionsAnswered}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3.5 dark:border-emerald-500/30 dark:bg-emerald-950/25">
-            <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              Correct Answers · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-emerald-700 dark:text-emerald-300">
-              {overall.correctAnswers}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-3.5 dark:border-rose-500/30 dark:bg-rose-950/25">
-            <div className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
-              Incorrect Answers · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-rose-700 dark:text-rose-300">
-              {overall.incorrectAnswers}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Average Score · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-amber-600 dark:text-amber-400">
-              {overall.averageMarksPct}%
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Learning Progress · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-[#0284C7] dark:text-sky-300">
-              {overall.learningProgressPct}%
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-violet-200/80 bg-violet-50/60 p-3.5 dark:border-violet-500/30 dark:bg-violet-950/25">
-            <div className="text-[11px] font-medium text-[#6D28D9] dark:text-violet-300">
-              Total XP & Level · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-lg font-extrabold text-[#6D28D9] dark:text-violet-300">
-              {overall.totalXpEarned.toLocaleString()} XP · Lvl {overall.currentLevel} {overall.currentLevelName}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-3.5 dark:border-[#1B2B4B] dark:bg-[#050A17]">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Completed Chapters · SAMPLE DATA
-            </div>
-            <div className="mt-1 font-mono text-xl font-extrabold text-[#1E3A8A] dark:text-sky-300">
-              {overall.completedChapters} / {overall.totalChapters}
-            </div>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={SAMPLE_GAMIFICATION_DATA.recentExams}
+                margin={{ top: 8, right: 10, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(v: unknown, _n, item) => [
+                    `${Number(v)}% (${item?.payload?.marksObtained}/${item?.payload?.totalMarks})`,
+                    item?.payload?.title || 'Exam',
+                  ]}
+                />
+                <Bar dataKey="percentage" fill="#F59E0B" radius={[6, 6, 0, 0]} maxBarSize={42} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
       </div>
@@ -425,7 +370,7 @@ export function SampleDashboardShowcase({ theme }: SampleDashboardShowcaseProps)
                 <span>Weekly Study Time Chart (Hours)</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Daily study hours across Monday to Sunday (18.5 hrs this week)
+                Daily study hours across Saturday to Friday (128 hrs 45 mins total across 45 sessions)
               </p>
             </div>
             <div className="h-60 w-full">
@@ -474,7 +419,7 @@ export function SampleDashboardShowcase({ theme }: SampleDashboardShowcaseProps)
               </div>
               <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <TrendingUp className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
-                <span>Monthly Progress Chart (Cumulative 70% & 125h)</span>
+                <span>Monthly Progress Chart (70% &amp; 128.75h)</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Syllabus completion (%) and monthly study hours across 4 months
@@ -555,7 +500,7 @@ export function SampleDashboardShowcase({ theme }: SampleDashboardShowcaseProps)
               <span>Subject Performance Chart (Sample Marks / 100)</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Comparison of sample marks across all nine Maharashtra SSC subjects (85% overall)
+              Comparison of sample marks across all nine Maharashtra SSC subjects (83% overall score)
             </p>
           </div>
           <div className="h-64 w-full">
@@ -619,14 +564,14 @@ export function SampleDashboardShowcase({ theme }: SampleDashboardShowcaseProps)
                 </div>
                 <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                   <Target className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  <span>Quiz Accuracy Chart (420 Correct · 85 Incorrect)</span>
+                  <span>Quiz Accuracy Chart (785 Correct · 165 Incorrect)</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Subject-wise quiz accuracy (%) across 35 completed quizzes
+                  Subject-wise quiz accuracy (%) across 42 completed quizzes
                 </p>
               </div>
               <span className="font-mono text-xs font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
-                83% Overall Accuracy
+                82.63% Accuracy
               </span>
             </div>
             <div className="h-60 w-full">

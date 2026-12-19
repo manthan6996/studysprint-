@@ -31,6 +31,14 @@ export function saveSessions(sessions: StudySession[]): void {
   }
 }
 
+export function hasSavedWeeklyGoal(): boolean {
+  try {
+    return localStorage.getItem(GOAL_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadWeeklyGoal(): number {
   try {
     const raw = localStorage.getItem(GOAL_KEY);
@@ -50,6 +58,22 @@ export function saveWeeklyGoal(hours: number): void {
   }
 }
 
+export function clearSessionsStorage(): void {
+  try {
+    localStorage.removeItem(SESSIONS_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function clearWeeklyGoalStorage(): void {
+  try {
+    localStorage.removeItem(GOAL_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 const THEME_KEY = 'studysprint_theme_v2';
 
 export type ThemeMode = 'dark' | 'light';
@@ -66,6 +90,26 @@ export function loadTheme(): ThemeMode {
 export function saveTheme(theme: ThemeMode): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const DEMO_DATA_KEY = 'studysprint_demo_data_enabled_v1';
+
+export function loadDemoDataEnabled(): boolean {
+  try {
+    const saved = localStorage.getItem(DEMO_DATA_KEY);
+    if (saved === null) return true; // ON by default for every first-time visitor
+    return saved !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveDemoDataEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(DEMO_DATA_KEY, enabled ? 'true' : 'false');
   } catch {
     // Ignore storage quota errors
   }

@@ -18,9 +18,9 @@ import {
 import {
   AppTabId,
   COMING_SOON_FEATURES,
-  FULL_WEBSITE_TOUR_STEPS,
+  getFullWebsiteTourSteps,
+  getTutorialLibraryModules,
   MiniTourId,
-  TUTORIAL_LIBRARY_MODULES,
   TutorialLibraryModule,
 } from '../data/tutorialData';
 import {
@@ -31,6 +31,7 @@ import { AnimatedProgressBar, EASE_PREMIUM } from './MotionPrimitives';
 
 interface HelpTutorialsSectionProps {
   progress: TutorialProgressState;
+  demoDataEnabled?: boolean;
   onStartFullTour: (startIndex?: number) => void;
   onStartMiniTour: (tourId: MiniTourId) => void;
   onNavigateTab: (tab: AppTabId) => void;
@@ -93,19 +94,22 @@ function AnimatedGuidePreview({
 
 export function HelpTutorialsSection({
   progress,
+  demoDataEnabled = true,
   onStartFullTour,
   onStartMiniTour,
   onNavigateTab,
   onResetProgress,
 }: HelpTutorialsSectionProps) {
-  const totalModules = TUTORIAL_LIBRARY_MODULES.length;
+  const modules = getTutorialLibraryModules(demoDataEnabled);
+  const tourSteps = getFullWebsiteTourSteps(demoDataEnabled);
+  const totalModules = modules.length;
   const completedSet = new Set(progress.completedModuleIds);
-  const completedCount = TUTORIAL_LIBRARY_MODULES.filter((m) =>
+  const completedCount = modules.filter((m) =>
     completedSet.has(m.id)
   ).length;
   const completionPct = computeTutorialCompletionPct(
     progress.completedModuleIds.filter((id) =>
-      TUTORIAL_LIBRARY_MODULES.some((m) => m.id === id)
+      modules.some((m) => m.id === id)
     ),
     totalModules
   );
@@ -113,7 +117,7 @@ export function HelpTutorialsSection({
   const hasPausedFullTour =
     !progress.fullTourCompleted &&
     progress.lastFullTourStep > 0 &&
-    progress.lastFullTourStep < FULL_WEBSITE_TOUR_STEPS.length;
+    progress.lastFullTourStep < tourSteps.length;
 
   return (
     <section aria-label="Help and Interactive Website Tutorials" className="space-y-6">
@@ -143,7 +147,7 @@ export function HelpTutorialsSection({
                 <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                 <span>
                   Continue Tutorial (Step {progress.lastFullTourStep + 1}/
-                  {FULL_WEBSITE_TOUR_STEPS.length})
+                  {tourSteps.length})
                 </span>
               </button>
             )}
@@ -198,7 +202,7 @@ export function HelpTutorialsSection({
 
       {/* Interactive Tutorial Library Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {TUTORIAL_LIBRARY_MODULES.map((mod) => {
+        {modules.map((mod) => {
           const isDone = completedSet.has(mod.id);
           return (
             <motion.div

@@ -196,7 +196,33 @@ function saveStore(nextStore: PersistedStore): void {
   fs.renameSync(tmpPath, STORE_PATH);
 }
 
+const SERVER_STUDENT_DATA_EPOCH = 'fresh_start_2026_12_18_v1';
+
+function ensureFreshServerStudentDataEpoch(): void {
+  try {
+    ensureStorageDirs();
+    const epochPath = path.resolve(DATA_DIR, '.student-data-epoch');
+    const current = fs.existsSync(epochPath) ? fs.readFileSync(epochPath, 'utf8').trim() : '';
+    if (current === SERVER_STUDENT_DATA_EPOCH) return;
+
+    const lbPath = path.resolve(DATA_DIR, 'open-leaderboard.json');
+    const lbTmp = `${lbPath}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(lbTmp, '[]', 'utf8');
+    fs.renameSync(lbTmp, lbPath);
+
+    const battlesPath = path.resolve(DATA_DIR, 'quiz-battles.json');
+    const battlesTmp = `${battlesPath}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(battlesTmp, JSON.stringify({ rooms: [] }, null, 2), 'utf8');
+    fs.renameSync(battlesTmp, battlesPath);
+
+    fs.writeFileSync(epochPath, SERVER_STUDENT_DATA_EPOCH, 'utf8');
+  } catch {
+    // Non-fatal: continue booting with existing educational content
+  }
+}
+
 const store: PersistedStore = loadStore();
+ensureFreshServerStudentDataEpoch();
 const battleStore = createQuizBattleStore(DATA_DIR);
 
 interface OpenLeaderboardEntry {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   BookOpen,
   ClipboardCheck,
   ExternalLink,
+  EyeOff,
   FileText,
   GraduationCap,
   HelpCircle,
@@ -70,9 +71,12 @@ import {
   saveStudentProgress,
 } from './utils/sscProgressStorage';
 import {
+  hasSavedWeeklyGoal,
+  loadDemoDataEnabled,
   loadSessions,
   loadTheme,
   loadWeeklyGoal,
+  saveDemoDataEnabled,
   saveSessions,
   saveTheme,
   saveWeeklyGoal,
@@ -126,6 +130,9 @@ const TAB_PAGE_TITLES: Record<PageTab, string> = {
 export default function App() {
   // Smart Study Planner state (zero-start in browser localStorage)
   const [sessions, setSessions] = useState<StudySession[]>(() => loadSessions());
+  const [hasCustomWeeklyGoal, setHasCustomWeeklyGoal] = useState<boolean>(() =>
+    hasSavedWeeklyGoal()
+  );
   const [weeklyGoalHours, setWeeklyGoalHours] = useState<number>(() => loadWeeklyGoal());
   const [editingSession, setEditingSession] = useState<StudySession | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
@@ -155,6 +162,7 @@ export default function App() {
   );
 
   const [badgeToast, setBadgeToast] = useState<string | null>(null);
+  const [demoDataEnabled, setDemoDataEnabled] = useState<boolean>(() => loadDemoDataEnabled());
 
   const handleGamificationUpdated = useCallback(
     (payload: {
@@ -213,13 +221,15 @@ export default function App() {
     saveSessions(sessions);
   }, [sessions]);
 
-  useEffect(() => {
-    saveWeeklyGoal(weeklyGoalHours);
-  }, [weeklyGoalHours]);
+  // Weekly goal is saved only when explicitly edited by the student (never auto-seeded)
 
   useEffect(() => {
     saveStudentProgress(sscProgress);
   }, [sscProgress]);
+
+  useEffect(() => {
+    saveDemoDataEnabled(demoDataEnabled);
+  }, [demoDataEnabled]);
 
   useEffect(() => {
     saveTutorialProgress(tutorialProgress);
@@ -232,8 +242,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (activeTab === 'sample-details' && !demoDataEnabled) {
+      document.title = 'StudySprint — SSC Study Planner & Analytics';
+      return;
+    }
     document.title = TAB_PAGE_TITLES[activeTab] || TAB_PAGE_TITLES.dashboard;
-  }, [activeTab]);
+  }, [activeTab, demoDataEnabled]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -244,14 +258,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
+  const effectiveWeeklyGoalHours =
+    demoDataEnabled || hasCustomWeeklyGoal ? weeklyGoalHours : 0;
+
+  const handleUpdateGoal = useCallback((hours: number) => {
+    setWeeklyGoalHours(hours);
+    setHasCustomWeeklyGoal(true);
+    saveWeeklyGoal(hours);
+  }, []);
+
   const metrics = useMemo(
-    () => getDashboardMetrics(sessions, weeklyGoalHours),
-    [sessions, weeklyGoalHours]
+    () => getDashboardMetrics(sessions, effectiveWeeklyGoalHours),
+    [sessions, effectiveWeeklyGoalHours]
   );
 
   const alerts = useMemo(
-    () => getSmartAlerts(sessions, weeklyGoalHours),
-    [sessions, weeklyGoalHours]
+    () => getSmartAlerts(sessions, effectiveWeeklyGoalHours),
+    [sessions, effectiveWeeklyGoalHours]
   );
 
   const knownSubjects = useMemo(
@@ -295,6 +318,7 @@ export default function App() {
 
   const { startFullTour, startMiniTour } = useGuidedTour({
     activeTab,
+    demoDataEnabled,
     onNavigateTab: navigateTab,
     onOpenAiTutor: handleOpenAiTutorFromTour,
     onCloseAiTutor: handleCloseAiTutorFromTour,
@@ -910,11 +934,12 @@ export default function App() {
                       liveStats={liveStudentStats}
                       serverStats={resolvedStudentStats}
                       theme={theme}
+                      demoDataEnabled={demoDataEnabled}
                       onOpenChallenges={() => navigateTab('challenges')}
                       onOpenAnalytics={() => navigateTab('analytics')}
                       onOpenSubjects={() => navigateTab('subjects')}
                       onOpenTests={() => navigateTab('test')}
-                      onUpdateGoal={setWeeklyGoalHours}
+                      onUpdateGoal={handleUpdateGoal}
                       onStartFullTour={startFullTour}
                       onStartMiniTour={() => startMiniTour('progress')}
                       pausedTourStep={pausedTourStep}
@@ -1097,6 +1122,7 @@ export default function App() {
                   studentStats={resolvedStudentStats}
                   sscProgress={sscProgress}
                   theme={theme}
+                  demoDataEnabled={demoDataEnabled}
                   onGamificationUpdated={handleGamificationUpdated}
                   onNavigateChallenges={() => navigateTab('challenges')}
                 />
@@ -1146,6 +1172,7 @@ export default function App() {
               >
                 <HelpTutorialsSection
                   progress={tutorialProgress}
+                  demoDataEnabled={demoDataEnabled}
                   onStartFullTour={startFullTour}
                   onStartMiniTour={startMiniTour}
                   onNavigateTab={navigateTab}
@@ -1163,10 +1190,42 @@ export default function App() {
                 exit="exit"
                 transition={{ duration: DUR_PAGE, ease: EASE_PREMIUM }}
               >
-                <SampleDetailsSection
-                  theme={theme}
-                  onBackToDashboard={() => navigateTab('dashboard')}
-                />
+                <AnimatePresence mode="wait" initial={false}>
+                  {demoDataEnabled ? (
+                    <motion.div
+                      key="sample-details-visible"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      transition={{ duration: 0.28, ease: EASE_PREMIUM }}
+                    >
+                      <SampleDetailsSection
+                        theme={theme}
+                        onBackToDashboard={() => navigateTab('dashboard')}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="sample-details-hidden"
+                      data-testid="demo-data-off-notice"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.24, ease: EASE_PREMIUM }}
+                      className="glass-surface flex flex-col items-center justify-center gap-2 rounded-3xl px-6 py-12 text-center"
+                    >
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-indigo-200/80 bg-indigo-50 text-[#1E3A8A] dark:border-sky-400/25 dark:bg-sky-500/10 dark:text-sky-300">
+                        <EyeOff className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                        Demo Data is turned OFF
+                      </h2>
+                      <p className="max-w-md text-xs text-slate-500 sm:text-sm dark:text-slate-400">
+                        Sample statistics, charts, subject progress, and quiz results are hidden — nothing has been deleted. Click <span className="font-semibold text-[#1E3A8A] dark:text-sky-300">DEMO DATA: OFF</span> beside SSC AI Tutor to restore them.
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </motion.div>
             )}
 
@@ -1311,12 +1370,14 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Floating AI Study Assistant accessible from every page */}
+        {/* Floating AI Study Assistant & DEMO DATA ON/OFF Toggle accessible from every page */}
         <AiTutorWidget
           externalContext={tutorContext}
           forceOpenNonce={tutorForceOpenNonce}
           forceCloseNonce={tutorForceCloseNonce}
           onStartMiniTour={() => startMiniTour('tutor')}
+          demoDataEnabled={demoDataEnabled}
+          onToggleDemoData={() => setDemoDataEnabled((prev) => !prev)}
         />
       </div>
     </MotionConfig>

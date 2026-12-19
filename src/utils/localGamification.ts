@@ -82,6 +82,23 @@ export function setBrowserLeaderboardAlias(alias: string): string {
   return next;
 }
 
+export function hasBrowserPlayerId(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(PLAYER_ID_KEY));
+  } catch {
+    return false;
+  }
+}
+
+export function clearBrowserLeaderboardIdentity(): void {
+  try {
+    window.localStorage.removeItem(PLAYER_ID_KEY);
+    window.localStorage.removeItem(PLAYER_ALIAS_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function getLocalTodayDateKey(): string {
   try {
     return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });

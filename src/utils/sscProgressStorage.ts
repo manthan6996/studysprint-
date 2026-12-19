@@ -41,6 +41,14 @@ export function saveStudentProgress(progress: SscStudentProgress): void {
   }
 }
 
+export function clearStudentProgressStorage(): void {
+  try {
+    localStorage.removeItem(SSC_PROGRESS_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export function daysUntilExam(examDate: string): number {
   const [y, m, d] = examDate.split('-').map(Number);
   if (!y || !m || !d) return 0;
