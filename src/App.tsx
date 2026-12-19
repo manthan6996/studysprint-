@@ -50,6 +50,7 @@ import { SscDailyOverview } from './components/SscDailyOverview';
 import { StudyForm } from './components/StudyForm';
 import { SubjectsSection } from './components/SubjectsSection';
 import { TutorialsSection } from './components/TutorialsSection';
+import { SAMPLE_GAMIFICATION_DATA } from './data/sampleGamificationData';
 import { DEFAULT_ACHIEVEMENT_DEFINITIONS } from './data/sscChallengeData';
 import { INITIAL_PLATFORM_CONTENT, OFFICIAL_BOARD_PORTALS } from './data/sscSeedData';
 import { AppTabId, FULL_WEBSITE_TOUR_STEPS } from './data/tutorialData';
@@ -72,11 +73,9 @@ import {
 } from './utils/sscProgressStorage';
 import {
   hasSavedWeeklyGoal,
-  loadDemoDataEnabled,
   loadSessions,
   loadTheme,
   loadWeeklyGoal,
-  saveDemoDataEnabled,
   saveSessions,
   saveTheme,
   saveWeeklyGoal,
@@ -162,7 +161,8 @@ export default function App() {
   );
 
   const [badgeToast, setBadgeToast] = useState<string | null>(null);
-  const [demoDataEnabled, setDemoDataEnabled] = useState<boolean>(() => loadDemoDataEnabled());
+  // Always load Demo Data when the user opens or refreshes the website
+  const [demoDataEnabled, setDemoDataEnabled] = useState<boolean>(true);
 
   const handleGamificationUpdated = useCallback(
     (payload: {
@@ -226,10 +226,6 @@ export default function App() {
   useEffect(() => {
     saveStudentProgress(sscProgress);
   }, [sscProgress]);
-
-  useEffect(() => {
-    saveDemoDataEnabled(demoDataEnabled);
-  }, [demoDataEnabled]);
 
   useEffect(() => {
     saveTutorialProgress(tutorialProgress);
@@ -871,40 +867,83 @@ export default function App() {
                     </div>
 
                     {/* Glassmorphic Hero Metrics */}
-                    <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-auto lg:min-w-[330px]">
-                      <div className="glass-card rounded-2xl p-3.5">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          7d Hours
+                    {(() => {
+                      const hero7dHours = demoDataEnabled
+                        ? Number(SAMPLE_GAMIFICATION_DATA.activityStats.weeklyStudiedHours.toFixed(1))
+                        : metrics.last7DaysHours;
+                      const heroGoalPct = demoDataEnabled
+                        ? Math.min(
+                            100,
+                            Math.round(
+                              (SAMPLE_GAMIFICATION_DATA.activityStats.weeklyStudiedHours /
+                                SAMPLE_GAMIFICATION_DATA.activityStats.weeklyGoalHours) *
+                                100
+                            )
+                          )
+                        : Math.round(metrics.goalProgressPct);
+                      const heroSscPct = demoDataEnabled
+                        ? SAMPLE_GAMIFICATION_DATA.activityStats.learningProgressPct
+                        : sscPct;
+
+                      return (
+                        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-auto lg:min-w-[330px]">
+                          <div className="glass-card rounded-2xl p-3.5">
+                            <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <span>7d Hours</span>
+                              {demoDataEnabled && (
+                                <span className="rounded bg-amber-100/90 px-1 py-0.5 font-mono text-[8px] font-bold tracking-wide text-amber-800 uppercase dark:bg-amber-950/60 dark:text-amber-300">
+                                  SAMPLE
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 font-mono text-xl font-bold text-[#1E3A8A] tabular-nums sm:text-2xl dark:text-sky-300">
+                              <AnimatedCounter
+                                value={hero7dHours}
+                                decimals={Number.isInteger(hero7dHours) ? 0 : 1}
+                              />
+                              <span className="ml-0.5 text-xs font-medium text-slate-400">h</span>
+                            </div>
+                          </div>
+                          <div className="glass-card rounded-2xl p-3.5">
+                            <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <span>Weekly Goal</span>
+                              {demoDataEnabled && (
+                                <span className="rounded bg-amber-100/90 px-1 py-0.5 font-mono text-[8px] font-bold tracking-wide text-amber-800 uppercase dark:bg-amber-950/60 dark:text-amber-300">
+                                  SAMPLE
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 font-mono text-xl font-bold text-[#6D28D9] tabular-nums sm:text-2xl dark:text-violet-300">
+                              <AnimatedCounter value={heroGoalPct} />
+                              <span className="text-xs font-medium text-slate-400">%</span>
+                            </div>
+                          </div>
+                          <div className="glass-card rounded-2xl p-3.5">
+                            <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <span>SSC Covered</span>
+                              {demoDataEnabled && (
+                                <span className="rounded bg-amber-100/90 px-1 py-0.5 font-mono text-[8px] font-bold tracking-wide text-amber-800 uppercase dark:bg-amber-950/60 dark:text-amber-300">
+                                  SAMPLE
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 font-mono text-xl font-bold text-emerald-600 tabular-nums sm:text-2xl dark:text-emerald-400">
+                              <AnimatedCounter value={heroSscPct} />
+                              <span className="text-xs font-medium text-slate-400">%</span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-1 font-mono text-xl font-bold text-[#1E3A8A] tabular-nums sm:text-2xl dark:text-sky-300">
-                          <AnimatedCounter
-                            value={metrics.last7DaysHours}
-                            decimals={Number.isInteger(metrics.last7DaysHours) ? 0 : 1}
-                          />
-                          <span className="ml-0.5 text-xs font-medium text-slate-400">h</span>
-                        </div>
-                      </div>
-                      <div className="glass-card rounded-2xl p-3.5">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Weekly Goal
-                        </div>
-                        <div className="mt-1 font-mono text-xl font-bold text-[#6D28D9] tabular-nums sm:text-2xl dark:text-violet-300">
-                          <AnimatedCounter value={Math.round(metrics.goalProgressPct)} />
-                          <span className="text-xs font-medium text-slate-400">%</span>
-                        </div>
-                      </div>
-                      <div className="glass-card rounded-2xl p-3.5">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          SSC Covered
-                        </div>
-                        <div className="mt-1 font-mono text-xl font-bold text-emerald-600 tabular-nums sm:text-2xl dark:text-emerald-400">
-                          <AnimatedCounter value={sscPct} />
-                          <span className="text-xs font-medium text-slate-400">%</span>
-                        </div>
-                      </div>
-                    </div>
+                      );
+                    })()}
                   </div>
-                  <span className="sr-only">{formatHours(metrics.last7DaysHours)} hours studied</span>
+                  <span className="sr-only">
+                    {formatHours(
+                      demoDataEnabled
+                        ? SAMPLE_GAMIFICATION_DATA.activityStats.weeklyStudiedHours
+                        : metrics.last7DaysHours
+                    )}{' '}
+                    hours studied
+                  </span>
                 </section>
 
                 {/* Daily SSC Overview (Today's Study Plan, Goals, Upcoming Exams, Recent Tutorials) */}
@@ -914,6 +953,7 @@ export default function App() {
                     tutorials={platformContent.tutorials}
                     dailyUpdates={platformContent.dailyUpdates}
                     progress={sscProgress}
+                    demoDataEnabled={demoDataEnabled}
                     onToggleGoal={toggleDailyGoal}
                     onAddGoal={addDailyGoal}
                     onDeleteGoal={deleteDailyGoal}
@@ -965,6 +1005,7 @@ export default function App() {
                     <HistorySection
                       sessions={sessions}
                       editingId={editingSession?.id ?? null}
+                      demoDataEnabled={demoDataEnabled}
                       onEdit={handleEditSession}
                       onDelete={handleDeleteSession}
                     />
@@ -985,6 +1026,7 @@ export default function App() {
                 <SubjectsSection
                   subjects={platformContent.subjects}
                   completedChapterIds={sscProgress.completedChapterIds}
+                  demoDataEnabled={demoDataEnabled}
                   onToggleChapterComplete={toggleChapterComplete}
                   onAskTutor={(subjName, chapTitle) =>
                     openTutorWithContext(subjName, chapTitle)
@@ -1012,6 +1054,7 @@ export default function App() {
                   samplePapers={platformContent.samplePapers}
                   questions={platformContent.questions}
                   initialSubjectFilter={papersSubjectFilter}
+                  demoDataEnabled={demoDataEnabled}
                   onContentUpdated={setPlatformContent}
                   onStartMiniTour={() => startMiniTour('papers')}
                   onStartMockTest={(subjectId, questionIds, title, durationMin) => {
@@ -1047,6 +1090,7 @@ export default function App() {
                   recentVideoIds={sscProgress.recentVideoIds}
                   favoriteVideoIds={sscProgress.favoriteVideoIds}
                   activeTutorialId={activeTutorialId}
+                  demoDataEnabled={demoDataEnabled}
                   onWatchTutorial={handleWatchTutorial}
                   onToggleComplete={toggleVideoComplete}
                   onToggleFavorite={toggleVideoFavorite}
@@ -1070,6 +1114,7 @@ export default function App() {
                   questions={platformContent.questions}
                   launchConfig={testLaunchConfig}
                   recentAttempts={sscProgress.testAttempts}
+                  demoDataEnabled={demoDataEnabled}
                   onStartMiniTour={() => startMiniTour('test')}
                   onCompletePracticeTest={handleCompletePracticeTest}
                   onRecordAttempt={(attempt) => {
@@ -1102,6 +1147,7 @@ export default function App() {
                   subjects={platformContent.subjects}
                   content={platformContent}
                   sscProgress={sscProgress}
+                  demoDataEnabled={demoDataEnabled}
                   onGamificationUpdated={handleGamificationUpdated}
                 />
               </motion.div>
@@ -1142,6 +1188,7 @@ export default function App() {
                   dailyUpdates={platformContent.dailyUpdates}
                   announcements={platformContent.announcements}
                   savedQuizAnswers={sscProgress.dailyQuizAnswers || {}}
+                  demoDataEnabled={demoDataEnabled}
                   onSelectQuizAnswer={(quizId, optionIndex) => {
                     setSscProgress((prev) => ({
                       ...prev,
@@ -1218,10 +1265,10 @@ export default function App() {
                         <EyeOff className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                        Demo Data is turned OFF
+                        Demo Data Removed
                       </h2>
                       <p className="max-w-md text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                        Sample statistics, charts, subject progress, and quiz results are hidden — nothing has been deleted. Click <span className="font-semibold text-[#1E3A8A] dark:text-sky-300">DEMO DATA: OFF</span> beside SSC AI Tutor to restore them.
+                        All sample statistics, charts, subject progress, and quiz results have been cleared from view — your genuine student activity is untouched. Click <span className="font-semibold text-[#1E3A8A] dark:text-sky-300">Restore Demo Data</span> beside SSC AI Tutor or refresh the page to load demo data again.
                       </p>
                     </motion.div>
                   )}
@@ -1370,7 +1417,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Floating AI Study Assistant & DEMO DATA ON/OFF Toggle accessible from every page */}
+        {/* Floating AI Study Assistant & Remove/Restore Demo Data Button accessible from every page */}
         <AiTutorWidget
           externalContext={tutorContext}
           forceOpenNonce={tutorForceOpenNonce}

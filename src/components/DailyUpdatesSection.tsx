@@ -14,12 +14,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { DailyEducationalUpdates, PlatformAnnouncement } from '../types/ssc';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { EASE_PREMIUM } from './MotionPrimitives';
 
 interface DailyUpdatesSectionProps {
   dailyUpdates: DailyEducationalUpdates;
   announcements: PlatformAnnouncement[];
   savedQuizAnswers?: Record<string, number>;
+  demoDataEnabled?: boolean;
   onSelectQuizAnswer?: (quizId: string, optionIndex: number) => void;
   onResetQuizAnswers?: () => void;
 }
@@ -28,6 +30,7 @@ export function DailyUpdatesSection({
   dailyUpdates,
   announcements,
   savedQuizAnswers,
+  demoDataEnabled = true,
   onSelectQuizAnswer,
   onResetQuizAnswers,
 }: DailyUpdatesSectionProps) {
@@ -42,6 +45,9 @@ export function DailyUpdatesSection({
 
   return (
     <section aria-label="Daily Educational Updates" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="Daily Updates — Unified Sample Progress" />
+      )}
       {/* Header */}
       <div
         data-tour="daily-updates-header"

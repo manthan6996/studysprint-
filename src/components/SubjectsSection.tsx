@@ -12,14 +12,17 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
+import { SAMPLE_GAMIFICATION_DATA } from '../data/sampleGamificationData';
 import { OFFICIAL_BOARD_PORTALS } from '../data/sscSeedData';
 import { DifficultyLevel, SscChapter, SscSubject, StudyMedium } from '../types/ssc';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { AnimatedProgressBar, EASE_PREMIUM } from './MotionPrimitives';
 import { MiniTutorialButton } from './MiniTutorialButton';
 
 interface SubjectsSectionProps {
   subjects: SscSubject[];
   completedChapterIds: string[];
+  demoDataEnabled?: boolean;
   onToggleChapterComplete: (chapterId: string) => void;
   onAskTutor: (subjectName: string, chapterTitle: string) => void;
   onOpenPapersForSubject: (subjectId: string) => void;
@@ -29,6 +32,7 @@ interface SubjectsSectionProps {
 export function SubjectsSection({
   subjects,
   completedChapterIds,
+  demoDataEnabled = true,
   onToggleChapterComplete,
   onAskTutor,
   onOpenPapersForSubject,
@@ -69,8 +73,16 @@ export function SubjectsSection({
 
   const completedSet = useMemo(() => new Set(completedChapterIds), [completedChapterIds]);
 
+  const sampleSubjectById = useMemo(
+    () => new Map(SAMPLE_GAMIFICATION_DATA.subjectAccuracy.map((s) => [s.subjectId, s])),
+    []
+  );
+
   return (
     <section aria-label="Maharashtra SSC Class 10 Subjects" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="All 9 SSC Subjects — Unified Sample Progress" />
+      )}
       {/* Header & Medium Toggle */}
       <div className="glass-surface flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 sm:p-6">
         <div>
@@ -124,9 +136,19 @@ export function SubjectsSection({
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
       >
         {subjects.map((subject) => {
+          const sampleSubj = sampleSubjectById.get(subject.id);
           const total = subject.chapters.length;
-          const done = subject.chapters.filter((c) => completedSet.has(c.id)).length;
-          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+          const realDone = subject.chapters.filter((c) => completedSet.has(c.id)).length;
+          const done =
+            demoDataEnabled && sampleSubj
+              ? Math.min(total, sampleSubj.completedChapters)
+              : realDone;
+          const pct =
+            demoDataEnabled && sampleSubj
+              ? sampleSubj.progressPct
+              : total > 0
+                ? Math.round((done / total) * 100)
+                : 0;
           const isSelected = selectedSubject?.id === subject.id;
 
           return (
@@ -182,6 +204,7 @@ export function SubjectsSection({
                 <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums">
                   <span className="text-slate-500 dark:text-slate-400">
                     {done}/{total} chapters completed
+                    {demoDataEnabled && sampleSubj ? ` · ${sampleSubj.accuracyPct}% Acc` : ''}
                   </span>
                   <span className="font-mono text-[#1E3A8A] dark:text-sky-300">{pct}%</span>
                 </div>

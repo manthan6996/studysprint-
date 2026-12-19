@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bot,
   Check,
   Clock,
   Copy,
-  Eye,
-  EyeOff,
   Flame,
   HelpCircle,
+  RotateCcw,
   Sparkles,
   Target,
   Trash2,
   X,
 } from 'lucide-react';
+import { SAMPLE_GAMIFICATION_DATA, buildSampleStudySessions } from '../data/sampleGamificationData';
 import type { StudentStatsSummary } from '../types/ssc';
 import type { DashboardMetrics, SmartAlert, StudySession } from '../types/study';
-import { formatHours } from '../utils/studyLogic';
+import { daysAgoDateString, formatHours, getDashboardMetrics, getSmartAlerts } from '../utils/studyLogic';
 import {
   buildWeeklyProgressAnswer,
   TUTOR_PRESET_QUESTIONS,
@@ -125,6 +125,64 @@ export function AiTutorWidget({
     }
   }, [messages, open]);
 
+  const effectiveSnapshot = useMemo(() => {
+    if (!demoDataEnabled) {
+      return {
+        sessions,
+        metrics,
+        alerts,
+        stats: studentStats,
+      };
+    }
+    const sampleSessions = buildSampleStudySessions(daysAgoDateString);
+    const sampleMetrics = getDashboardMetrics(
+      sampleSessions,
+      SAMPLE_GAMIFICATION_DATA.activityStats.weeklyGoalHours
+    );
+    const sampleAlerts = getSmartAlerts(
+      sampleSessions,
+      SAMPLE_GAMIFICATION_DATA.activityStats.weeklyGoalHours
+    );
+    const s = SAMPLE_GAMIFICATION_DATA.activityStats;
+    const lvl = SAMPLE_GAMIFICATION_DATA.level;
+    const demoStats: StudentStatsSummary = {
+      studyHours: Number((s.totalStudyMinutes / 60).toFixed(2)),
+      totalStudyMinutes: s.totalStudyMinutes,
+      totalScore: s.totalScoreMarks,
+      totalPossibleScore: s.totalPossibleMarks,
+      completedChapters: s.completedChapters,
+      totalChapters: s.totalChapters,
+      learningProgressPct: s.learningProgressPct,
+      quizzesCompleted: s.quizzesCompleted,
+      examsAttempted: s.totalExamsAttempted,
+      averageMarksPct: s.averageScorePct,
+      achievements: s.achievementsUnlocked,
+      totalAchievementsAvailable: s.totalAchievements,
+      totalXp: lvl.totalXp,
+      xpToday: lvl.xpToday,
+      level: {
+        level: lvl.currentLevel,
+        name: lvl.currentLevelName,
+        currentXp: lvl.totalXp,
+        minXpForLevel: lvl.startingXp,
+        nextLevelXp: null,
+        progressPct: lvl.tierProgressPct,
+      },
+      streakDays: s.streakDays,
+      totalQuestionsAnswered: s.answered,
+      totalCorrectAnswers: s.correct,
+      totalIncorrectAnswers: s.incorrect,
+      accuracyPct: s.accuracyPct,
+      bestQuizScorePct: s.bestScorePct,
+    };
+    return {
+      sessions: sampleSessions,
+      metrics: sampleMetrics,
+      alerts: sampleAlerts,
+      stats: demoStats,
+    };
+  }, [demoDataEnabled, sessions, metrics, alerts, studentStats]);
+
   const handleAskPreset = (questionId: TutorQuestionId) => {
     const preset = TUTOR_PRESET_QUESTIONS.find((q) => q.id === questionId);
     if (!preset) return;
@@ -139,10 +197,10 @@ export function AiTutorWidget({
     const answerText = buildWeeklyProgressAnswer(
       questionId,
       {
-        sessions,
-        metrics,
-        alerts,
-        stats: studentStats,
+        sessions: effectiveSnapshot.sessions,
+        metrics: effectiveSnapshot.metrics,
+        alerts: effectiveSnapshot.alerts,
+        stats: effectiveSnapshot.stats,
         subjectContext: subject || undefined,
         chapterContext: chapter || undefined,
       },
@@ -169,11 +227,13 @@ export function AiTutorWidget({
   };
 
   const goalDisplay =
-    metrics.weeklyGoalHours > 0 ? `${Math.round(metrics.goalProgressPct)}%` : '—';
+    effectiveSnapshot.metrics.weeklyGoalHours > 0
+      ? `${Math.round(effectiveSnapshot.metrics.goalProgressPct)}%`
+      : '—';
 
   return (
     <>
-      {/* Floating Action Row: SSC AI Tutor + DEMO DATA ON/OFF Toggle (Bottom-Right across every page) */}
+      {/* Floating Action Row: SSC AI Tutor + Remove/Restore Demo Data Button (Bottom-Right across every page) */}
       <div className="fixed bottom-4 right-4 z-50 flex flex-nowrap items-center gap-2 sm:bottom-6 sm:right-6 sm:gap-2.5">
         <AnimatePresence>
           {!open && (
@@ -199,11 +259,11 @@ export function AiTutorWidget({
               <button
                 type="button"
                 onClick={onToggleDemoData}
-                aria-pressed={demoDataEnabled}
+                aria-pressed={!demoDataEnabled}
                 aria-label={
                   demoDataEnabled
-                    ? 'DEMO DATA: ON. Click to hide sample data.'
-                    : 'DEMO DATA: OFF. Click to show sample data.'
+                    ? 'Remove Demo Data from all pages'
+                    : 'Restore Demo Data across all pages'
                 }
                 data-testid="toggle-demo-data-button"
                 className={`glass-surface btn-premium inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold shadow-xl sm:h-13 sm:gap-2.5 sm:px-4.5 sm:text-sm ${
@@ -213,17 +273,17 @@ export function AiTutorWidget({
                 }`}
               >
                 {demoDataEnabled ? (
-                  <Eye
+                  <Trash2
                     className="h-4 w-4 shrink-0 text-[#0284C7] sm:h-5 sm:w-5 dark:text-sky-300"
                     aria-hidden="true"
                   />
                 ) : (
-                  <EyeOff
+                  <RotateCcw
                     className="h-4 w-4 shrink-0 text-slate-400 sm:h-5 sm:w-5 dark:text-slate-400"
                     aria-hidden="true"
                   />
                 )}
-                <span>{demoDataEnabled ? 'DEMO DATA: ON' : 'DEMO DATA: OFF'}</span>
+                <span>{demoDataEnabled ? 'Remove Demo Data' : 'Restore Demo Data'}</span>
               </button>
             </motion.div>
           )}
@@ -334,7 +394,7 @@ export function AiTutorWidget({
                   <span>7d Study</span>
                 </div>
                 <div className="font-mono text-xs font-extrabold text-[#1E3A8A] tabular-nums dark:text-sky-300">
-                  {formatHours(metrics.last7DaysHours)}h
+                  {formatHours(effectiveSnapshot.metrics.last7DaysHours)}h
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200/75 bg-slate-50/90 px-2.5 py-1.5 dark:border-[#1B2D55] dark:bg-[#050A17]">
@@ -352,7 +412,7 @@ export function AiTutorWidget({
                   <span>Streak</span>
                 </div>
                 <div className="font-mono text-xs font-extrabold text-amber-600 tabular-nums dark:text-amber-300">
-                  {studentStats.streakDays}d
+                  {effectiveSnapshot.stats.streakDays}d
                 </div>
               </div>
             </div>

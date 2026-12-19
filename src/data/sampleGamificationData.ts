@@ -511,4 +511,39 @@ export const SAMPLE_GAMIFICATION_DATA = {
   leaderboards: SAMPLE_LEADERBOARDS,
   recentQuizzes: SAMPLE_RECENT_QUIZZES,
   recentExams: SAMPLE_RECENT_EXAMS,
+  dailyGoals: [
+    { id: 'sample-dg-1', title: 'Solve Algebra Quadratic Equations Practice Set 2.2', done: true },
+    { id: 'sample-dg-2', title: 'Revise Science Part 1 Gravitation & Lens Formulas', done: true },
+    { id: 'sample-dg-3', title: 'Complete 1 Marathi Samas & Grammar Timed Quiz', done: false },
+  ],
+  upcomingExams: [
+    { id: 'sample-ex-1', title: 'SSC Algebra Prelim Paper I', subjectName: 'Mathematics Part 1', daysOffset: 6 },
+    { id: 'sample-ex-2', title: 'SSC Science Part 1 Unit Test', subjectName: 'Science & Tech 1', daysOffset: 12 },
+  ],
 };
+
+const SAMPLE_SESSION_SUBJECTS = [
+  { subject: 'Geography', confidence: 4 as const },
+  { subject: 'Science 1', confidence: 5 as const },
+  { subject: 'Maths – Algebra', confidence: 4 as const },
+  { subject: 'Science 2', confidence: 4 as const },
+  { subject: 'English', confidence: 4 as const },
+  { subject: 'Maths – Geometry', confidence: 4 as const },
+  { subject: 'Maths – Algebra', confidence: 5 as const },
+];
+
+export function buildSampleStudySessions(daysAgoFn: (days: number) => string) {
+  return SAMPLE_WEEKLY_XP.map((row, idx) => {
+    const daysAgo = SAMPLE_WEEKLY_XP.length - 1 - idx; // 6 .. 0
+    const meta = SAMPLE_SESSION_SUBJECTS[idx % SAMPLE_SESSION_SUBJECTS.length];
+    return {
+      id: `sample-session-${idx + 1}`,
+      date: daysAgoFn(daysAgo),
+      subject: meta.subject,
+      minutes: row.studyMinutes,
+      confidence: meta.confidence,
+      createdAt: 1765000000000 + idx * 1000,
+    };
+  });
+}
+

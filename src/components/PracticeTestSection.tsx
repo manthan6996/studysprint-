@@ -9,11 +9,13 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react';
+import { SAMPLE_GAMIFICATION_DATA } from '../data/sampleGamificationData';
 import {
   DifficultyLevel,
   QuestionBankItem,
   SscSubject,
 } from '../types/ssc';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { MiniTutorialButton } from './MiniTutorialButton';
 
 export interface ActiveTestLaunchConfig {
@@ -28,6 +30,7 @@ interface PracticeTestSectionProps {
   subjects: SscSubject[];
   questions: QuestionBankItem[];
   launchConfig: ActiveTestLaunchConfig | null;
+  demoDataEnabled?: boolean;
   recentAttempts: {
     id: string;
     title: string;
@@ -57,6 +60,7 @@ export function PracticeTestSection({
   subjects,
   questions,
   launchConfig,
+  demoDataEnabled = true,
   recentAttempts,
   onRecordAttempt,
   onCompletePracticeTest,
@@ -199,6 +203,9 @@ export function PracticeTestSection({
   if (phase === 'setup') {
     return (
       <section aria-label="Online Practice Test Setup" className="space-y-6">
+        {demoDataEnabled && (
+          <DemoStatsRibbon pageLabel="Practice Test — Unified Sample Benchmark" />
+        )}
         <div
           data-tour="practice-test-setup"
           className="glass-surface rounded-3xl p-5 space-y-5 sm:p-7"
@@ -299,12 +306,38 @@ export function PracticeTestSection({
         </div>
 
         {/* Recent Practice Test Attempts */}
-        {recentAttempts.length > 0 && (
+        {(demoDataEnabled || recentAttempts.length > 0) && (
           <div className="glass-surface rounded-3xl p-5">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Recent Test Results
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Recent Test Results
+              </h3>
+              {demoDataEnabled && (
+                <span className="rounded-md border border-amber-300 bg-amber-100/90 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wide text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                  SAMPLE DATA · {SAMPLE_GAMIFICATION_DATA.activityStats.totalExamsAttempted} Exams
+                </span>
+              )}
+            </div>
             <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {demoDataEnabled &&
+                SAMPLE_GAMIFICATION_DATA.recentExams.map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/65 p-3 dark:border-amber-500/25 dark:bg-amber-950/20"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                        {ex.title}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {ex.marksObtained}/{ex.totalMarks} marks · {ex.dateLabel}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-xl bg-amber-100 px-2.5 py-1 font-mono text-xs font-bold text-amber-900 tabular-nums dark:bg-amber-500/15 dark:text-amber-300">
+                      {ex.percentage}%
+                    </span>
+                  </div>
+                ))}
               {recentAttempts.slice(0, 6).map((att) => (
                 <div
                   key={att.id}

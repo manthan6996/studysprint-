@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { SAMPLE_GAMIFICATION_DATA } from '../data/sampleGamificationData';
 import {
   DailyEducationalUpdates,
   SscStudentProgress,
@@ -19,6 +20,7 @@ import {
   VideoTutorial,
 } from '../types/ssc';
 import { daysUntilExam } from '../utils/sscProgressStorage';
+import { daysAgoDateString } from '../utils/studyLogic';
 import { EASE_PREMIUM } from './MotionPrimitives';
 
 interface SscDailyOverviewProps {
@@ -26,6 +28,7 @@ interface SscDailyOverviewProps {
   tutorials: VideoTutorial[];
   dailyUpdates: DailyEducationalUpdates;
   progress: SscStudentProgress;
+  demoDataEnabled?: boolean;
   onToggleGoal: (goalId: string) => void;
   onAddGoal: (title: string) => void;
   onDeleteGoal: (goalId: string) => void;
@@ -40,6 +43,7 @@ export function SscDailyOverview({
   tutorials,
   dailyUpdates,
   progress,
+  demoDataEnabled = true,
   onToggleGoal,
   onAddGoal,
   onDeleteGoal,
@@ -54,12 +58,19 @@ export function SscDailyOverview({
   const [examSubject, setExamSubject] = useState('Mathematics Part 1');
   const [examDate, setExamDate] = useState('');
 
-  const totalChapters = subjects.reduce((sum, s) => sum + s.chapters.length, 0);
-  const completedChapters = progress.completedChapterIds.filter((id) =>
+  const realTotalChapters = subjects.reduce((sum, s) => sum + s.chapters.length, 0);
+  const realCompletedChapters = progress.completedChapterIds.filter((id) =>
     subjects.some((s) => s.chapters.some((c) => c.id === id))
   ).length;
+  const sampleStats = SAMPLE_GAMIFICATION_DATA.activityStats;
+  const totalChapters = demoDataEnabled ? sampleStats.totalChapters : realTotalChapters;
+  const completedChapters = demoDataEnabled ? sampleStats.completedChapters : realCompletedChapters;
   const pendingChapters = Math.max(0, totalChapters - completedChapters);
-  const chapterPct = totalChapters > 0 ? Math.round((completedChapters / totalChapters) * 100) : 0;
+  const chapterPct = demoDataEnabled
+    ? sampleStats.learningProgressPct
+    : totalChapters > 0
+      ? Math.round((completedChapters / totalChapters) * 100)
+      : 0;
 
   const recentTutorials = progress.recentVideoIds
     .map((id) => tutorials.find((t) => t.id === id))
@@ -145,9 +156,16 @@ export function SscDailyOverview({
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                SSC Syllabus Progress
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  SSC Syllabus Progress
+                </h3>
+                {demoDataEnabled && (
+                  <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wide text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                    SAMPLE DATA
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Across all {subjects.length} Class 10 subjects
               </p>
@@ -186,11 +204,19 @@ export function SscDailyOverview({
         <div className="glass-surface space-y-3 rounded-2xl p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Today’s Study Plan
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Today’s Study Plan
+                </h3>
+                {demoDataEnabled && (
+                  <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wide text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                    SAMPLE DATA
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                {completedGoalsCount} of {progress.dailyGoals.length} daily goals completed
+                {completedGoalsCount + (demoDataEnabled ? SAMPLE_GAMIFICATION_DATA.dailyGoals.filter((g) => g.done).length : 0)} of{' '}
+                {progress.dailyGoals.length + (demoDataEnabled ? SAMPLE_GAMIFICATION_DATA.dailyGoals.length : 0)} daily goals completed
               </p>
             </div>
           </div>
@@ -216,7 +242,34 @@ export function SscDailyOverview({
           </form>
 
           <ul className="space-y-1.5">
-            {progress.dailyGoals.length === 0 ? (
+            {demoDataEnabled &&
+              SAMPLE_GAMIFICATION_DATA.dailyGoals.map((goal) => (
+                <li
+                  key={goal.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/65 px-3 py-2 text-xs dark:border-amber-500/25 dark:bg-amber-950/20"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                    {goal.done ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                    ) : (
+                      <Circle className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                    )}
+                    <span
+                      className={`truncate ${
+                        goal.done
+                          ? 'text-slate-400 line-through dark:text-slate-500'
+                          : 'font-medium text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      {goal.title}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-mono text-[9px] font-bold text-amber-800 uppercase dark:text-amber-300">
+                    SAMPLE
+                  </span>
+                </li>
+              ))}
+            {progress.dailyGoals.length === 0 && !demoDataEnabled ? (
               <li className="rounded-xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400 dark:border-[#172544]">
                 No daily goals yet. Add your first goal above.
               </li>
@@ -320,7 +373,34 @@ export function SscDailyOverview({
           )}
 
           <ul className="space-y-2">
-            {progress.upcomingExams.length === 0 ? (
+            {demoDataEnabled &&
+              SAMPLE_GAMIFICATION_DATA.upcomingExams.map((exam) => {
+                const examDateStr = daysAgoDateString(-exam.daysOffset);
+                return (
+                  <li
+                    key={exam.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/65 px-3 py-2.5 dark:border-amber-500/25 dark:bg-amber-950/20"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        {exam.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {exam.subjectName} · <span className="font-mono">{examDateStr}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                        SAMPLE
+                      </span>
+                      <span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-[#1E3A8A] tabular-nums dark:bg-sky-500/15 dark:text-sky-300">
+                        {exam.daysOffset}d
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            {progress.upcomingExams.length === 0 && !demoDataEnabled ? (
               <li className="rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-400 dark:border-[#172544]">
                 No upcoming exam dates saved.
               </li>

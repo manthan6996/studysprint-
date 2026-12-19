@@ -19,6 +19,7 @@ import {
   VideoTutorial,
 } from '../types/ssc';
 import { buildYouTubeEmbedUrl, buildYouTubeThumbnailUrl } from '../utils/youtube';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { EASE_PREMIUM } from './MotionPrimitives';
 import { MiniTutorialButton } from './MiniTutorialButton';
 
@@ -29,6 +30,7 @@ interface TutorialsSectionProps {
   recentVideoIds: string[];
   favoriteVideoIds: string[];
   activeTutorialId: string | null;
+  demoDataEnabled?: boolean;
   onWatchTutorial: (tutorialId: string) => void;
   onToggleComplete: (tutorialId: string) => void;
   onToggleFavorite: (tutorialId: string) => void;
@@ -43,6 +45,7 @@ export function TutorialsSection({
   recentVideoIds,
   favoriteVideoIds,
   activeTutorialId,
+  demoDataEnabled = true,
   onWatchTutorial,
   onToggleComplete,
   onToggleFavorite,
@@ -201,6 +204,9 @@ export function TutorialsSection({
 
   return (
     <section aria-label="SSC Video Tutorials" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="Video Tutorials — Unified Sample Progress" />
+      )}
       {/* Header & Search Controls */}
       <div
         data-tour="video-tutorials-header"

@@ -7,9 +7,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { buildSampleStudySessions } from '../data/sampleGamificationData';
 import { StudySession } from '../types/study';
 import {
   CONFIDENCE_LABELS,
+  daysAgoDateString,
   formatDisplayDate,
   formatDuration,
   isInLast7Days,
@@ -20,6 +22,7 @@ import { EASE_PREMIUM } from './MotionPrimitives';
 interface HistorySectionProps {
   sessions: StudySession[];
   editingId: string | null;
+  demoDataEnabled?: boolean;
   onEdit: (session: StudySession) => void;
   onDelete: (id: string) => void;
 }
@@ -37,6 +40,7 @@ function confidenceBadgeClass(level: number): string {
 export function HistorySection({
   sessions,
   editingId,
+  demoDataEnabled = true,
   onEdit,
   onDelete,
 }: HistorySectionProps) {
@@ -47,17 +51,23 @@ export function HistorySection({
   const [onlyLast7Days, setOnlyLast7Days] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const visibleSessions = useMemo(() => {
+    if (!demoDataEnabled) return sessions;
+    const sampleSessions = buildSampleStudySessions(daysAgoDateString);
+    return [...sessions, ...sampleSessions];
+  }, [sessions, demoDataEnabled]);
+
   const uniqueSubjects = useMemo(
     () =>
-      Array.from(new Set(sessions.map((s) => s.subject.trim()))).sort((a, b) =>
+      Array.from(new Set(visibleSessions.map((s) => s.subject.trim()))).sort((a, b) =>
         a.localeCompare(b)
       ),
-    [sessions]
+    [visibleSessions]
   );
 
   const filteredSessions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return sortSessionsNewestFirst(sessions).filter((s) => {
+    return sortSessionsNewestFirst(visibleSessions).filter((s) => {
       if (subjectFilter !== 'all' && s.subject !== subjectFilter) return false;
       if (onlyLast7Days && !isInLast7Days(s.date)) return false;
       if (fromDate && s.date < fromDate) return false;
@@ -68,7 +78,7 @@ export function HistorySection({
       }
       return true;
     });
-  }, [sessions, searchQuery, subjectFilter, onlyLast7Days, fromDate, toDate]);
+  }, [visibleSessions, searchQuery, subjectFilter, onlyLast7Days, fromDate, toDate]);
 
   const hasActiveFilters =
     Boolean(searchQuery) ||
@@ -92,15 +102,22 @@ export function HistorySection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2
-            id="history-heading"
-            className="text-lg font-bold text-slate-900 dark:text-white"
-          >
-            Saved History
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2
+              id="history-heading"
+              className="text-lg font-bold text-slate-900 dark:text-white"
+            >
+              Saved History
+            </h2>
+            {demoDataEnabled && (
+              <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wide text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                SAMPLE DATA
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-            Showing {filteredSessions.length} of {sessions.length}{' '}
-            {sessions.length === 1 ? 'session' : 'sessions'} · Newest first · Saved in browser
+            Showing {filteredSessions.length} of {visibleSessions.length}{' '}
+            {visibleSessions.length === 1 ? 'session' : 'sessions'} · Newest first · Saved in browser
           </p>
         </div>
 
@@ -214,7 +231,7 @@ export function HistorySection({
       </div>
 
       {/* Empty states */}
-      {sessions.length === 0 ? (
+      {visibleSessions.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-12 text-center dark:border-[#1E325C] dark:bg-[#050A17]/60">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-[#6D28D9] dark:bg-violet-500/15 dark:text-violet-300">
             <BookOpenCheck className="h-6 w-6" aria-hidden="true" />
@@ -246,8 +263,9 @@ export function HistorySection({
               <tbody className="divide-y divide-slate-100 dark:divide-[#172544]/80">
                 <AnimatePresence initial={false}>
                   {filteredSessions.map((session) => {
-                    const isEditing = editingId === session.id;
-                    const confirming = confirmDeleteId === session.id;
+                    const isSample = session.id.startsWith('sample-session-');
+                    const isEditing = !isSample && editingId === session.id;
+                    const confirming = !isSample && confirmDeleteId === session.id;
 
                     return (
                       <motion.tr
@@ -267,7 +285,14 @@ export function HistorySection({
                           {formatDisplayDate(session.date)}
                         </td>
                         <td className="py-3.5 pr-4 font-semibold text-slate-900 dark:text-white">
-                          {session.subject}
+                          <div className="flex items-center gap-2">
+                            <span>{session.subject}</span>
+                            {isSample && (
+                              <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                                SAMPLE
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap py-3.5 pr-4 font-mono text-xs font-semibold text-[#0284C7] tabular-nums dark:text-sky-300">
                           {formatDuration(session.minutes)}
@@ -285,7 +310,11 @@ export function HistorySection({
                           </span>
                         </td>
                         <td className="whitespace-nowrap py-3.5 text-right">
-                          {confirming ? (
+                          {isSample ? (
+                            <span className="font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                              Demo Row
+                            </span>
+                          ) : confirming ? (
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
@@ -339,8 +368,9 @@ export function HistorySection({
           <ul className="space-y-2.5 sm:hidden">
             <AnimatePresence initial={false}>
               {filteredSessions.map((session) => {
-                const isEditing = editingId === session.id;
-                const confirming = confirmDeleteId === session.id;
+                const isSample = session.id.startsWith('sample-session-');
+                const isEditing = !isSample && editingId === session.id;
+                const confirming = !isSample && confirmDeleteId === session.id;
 
                 return (
                   <motion.li
@@ -358,8 +388,13 @@ export function HistorySection({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                          {session.subject}
+                        <div className="flex items-center gap-1.5 truncate text-sm font-bold text-slate-900 dark:text-white">
+                          <span className="truncate">{session.subject}</span>
+                          {isSample && (
+                            <span className="rounded-md border border-amber-300 bg-amber-100/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-900 uppercase dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-200">
+                              SAMPLE
+                            </span>
+                          )}
                         </div>
                         <div className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
                           {formatDisplayDate(session.date)}
@@ -382,7 +417,11 @@ export function HistorySection({
                         </span>
                       </span>
 
-                      {confirming ? (
+                      {isSample ? (
+                        <span className="font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                          Demo Row
+                        </span>
+                      ) : confirming ? (
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"

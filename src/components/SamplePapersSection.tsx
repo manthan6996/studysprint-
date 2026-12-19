@@ -26,6 +26,7 @@ import {
   SscSubject,
   SscSubjectId,
 } from '../types/ssc';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { EASE_PREMIUM } from './MotionPrimitives';
 import { MiniTutorialButton } from './MiniTutorialButton';
 
@@ -34,6 +35,7 @@ interface SamplePapersSectionProps {
   samplePapers: SamplePaper[];
   questions: QuestionBankItem[];
   initialSubjectFilter?: string;
+  demoDataEnabled?: boolean;
   onStartMockTest: (subjectId: string, questionIds?: string[], title?: string, durationMin?: number) => void;
   onAskTutor: (subjectName: string, topic: string) => void;
   onContentUpdated: (next: PlatformContent) => void;
@@ -45,6 +47,7 @@ export function SamplePapersSection({
   samplePapers,
   questions,
   initialSubjectFilter = 'all',
+  demoDataEnabled = true,
   onStartMockTest,
   onAskTutor,
   onContentUpdated,
@@ -187,6 +190,9 @@ export function SamplePapersSection({
 
   return (
     <section aria-label="Sample Papers and Question Bank" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="Sample Papers — Unified Sample Progress" />
+      )}
       {/* Header & Filters */}
       <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

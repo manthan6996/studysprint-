@@ -27,6 +27,7 @@ import {
   computeTutorialCompletionPct,
   TutorialProgressState,
 } from '../utils/tutorialStorage';
+import { DemoStatsRibbon } from './DemoStatsRibbon';
 import { AnimatedProgressBar, EASE_PREMIUM } from './MotionPrimitives';
 
 interface HelpTutorialsSectionProps {
@@ -121,6 +122,9 @@ export function HelpTutorialsSection({
 
   return (
     <section aria-label="Help and Interactive Website Tutorials" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="Help & Tutorials — Unified Sample Progress" />
+      )}
       {/* Hero & Completion Progress Header */}
       <div className="glass-surface rounded-3xl p-5 space-y-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">

@@ -64,6 +64,8 @@ import {
   type TodayChallengesPayload,
 } from '../utils/studentAccountApi';
 
+import { DemoStatsRibbon } from './DemoStatsRibbon';
+
 type ChallengeSubTab =
   | 'daily-quiz'
   | 'daily-challenge'
@@ -76,6 +78,7 @@ interface ChallengesArenaSectionProps {
   subjects: SscSubject[];
   content: PlatformContent;
   sscProgress: SscStudentProgress;
+  demoDataEnabled?: boolean;
   onGamificationUpdated: (payload: {
     sscProgress?: SscStudentProgress;
     stats?: StudentStatsSummary;
@@ -96,6 +99,7 @@ export function ChallengesArenaSection({
   subjects,
   content,
   sscProgress,
+  demoDataEnabled = true,
   onGamificationUpdated,
 }: ChallengesArenaSectionProps) {
   const browserPlayerId = useMemo(() => getOrCreateBrowserPlayerId(), []);
@@ -473,6 +477,9 @@ export function ChallengesArenaSection({
 
   return (
     <section aria-label="Interactive SSC Challenges & Brain Games" className="space-y-6">
+      {demoDataEnabled && (
+        <DemoStatsRibbon pageLabel="Challenges Arena — Unified Sample Progress" />
+      )}
       {/* Header + Sub-tabs */}
       <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
