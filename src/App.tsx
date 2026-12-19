@@ -1378,6 +1378,10 @@ export default function App() {
           onStartMiniTour={() => startMiniTour('tutor')}
           demoDataEnabled={demoDataEnabled}
           onToggleDemoData={() => setDemoDataEnabled((prev) => !prev)}
+          sessions={sessions}
+          metrics={metrics}
+          alerts={alerts}
+          studentStats={resolvedStudentStats}
         />
       </div>
     </MotionConfig>
