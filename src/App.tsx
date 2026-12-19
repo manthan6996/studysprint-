@@ -33,6 +33,7 @@ import { DashboardSection } from './components/DashboardSection';
 import { useGuidedTour } from './components/GuidedTourEngine';
 import { HelpTutorialsSection } from './components/HelpTutorialsSection';
 import { HistorySection } from './components/HistorySection';
+import { AchievementCelebrationModal } from './components/AchievementCelebrationModal';
 import {
   AnimatedCounter,
   DUR_PAGE,
@@ -161,6 +162,7 @@ export default function App() {
   );
 
   const [badgeToast, setBadgeToast] = useState<string | null>(null);
+  const [celebrationBadges, setCelebrationBadges] = useState<BadgeUnlockRecord[]>([]);
   // Always load Demo Data when the user opens or refreshes the website
   const [demoDataEnabled, setDemoDataEnabled] = useState<boolean>(true);
 
@@ -180,6 +182,7 @@ export default function App() {
           .map((b) => defs.find((d) => d.id === b.id)?.title || b.id)
           .join(', ');
         setBadgeToast(`Achievement Unlocked: ${titles}`);
+        setCelebrationBadges(payload.newlyUnlockedBadges);
       }
     },
     [platformContent.achievementDefinitions]
@@ -1416,6 +1419,13 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Gorgeous Milestone Celebration Modal */}
+        <AchievementCelebrationModal
+          unlockedBadges={celebrationBadges}
+          achievementDefinitions={platformContent.achievementDefinitions || DEFAULT_ACHIEVEMENT_DEFINITIONS}
+          onClose={() => setCelebrationBadges([])}
+        />
 
         {/* Floating AI Study Assistant & Remove/Restore Demo Data Button accessible from every page */}
         <AiTutorWidget

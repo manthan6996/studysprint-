@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   Award,
@@ -76,7 +77,18 @@ import {
   type LeaderboardPayload,
   syncAnonymousLeaderboardScore,
 } from '../utils/studentAccountApi';
-import { AnimatedCounter, AnimatedProgressBar } from './MotionPrimitives';
+import {
+  AnalyticsConstellationBackdrop,
+  AnimatedRankPodium,
+  HoloMetricCard,
+  XpOrbitalGauge,
+} from './AnalyticsMotionStage';
+import {
+  AnimatedCounter,
+  AnimatedProgressBar,
+  EASE_PREMIUM,
+  ScrollReveal,
+} from './MotionPrimitives';
 
 interface AnalyticsLeaderboardSectionProps {
   subjects: SscSubject[];
@@ -360,13 +372,24 @@ export function AnalyticsLeaderboardSection({
       {/* PART 1: COMPLETE FILLED SAMPLE DATA DASHBOARD                      */}
       {/* ================================================================= */}
       <div className="space-y-6" data-testid="sample-gamification-dashboard">
-        {/* 1. Level 6 Expert Banner + All 6 Levels */}
-        <div className="glass-surface relative overflow-hidden rounded-3xl border border-violet-300/60 bg-gradient-to-br from-white via-indigo-50/40 to-sky-50/50 p-5 sm:p-6 dark:border-sky-400/35 dark:from-[#081229] dark:via-[#0D1333] dark:to-[#071832]">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-2.5 max-w-2xl">
+        {/* 1. Level 6 Expert Banner + 4K Orbital XP Gauge + All 6 Levels */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: EASE_PREMIUM }}
+          className="glass-surface relative overflow-hidden rounded-3xl border border-violet-300/60 bg-gradient-to-br from-white via-indigo-50/40 to-sky-50/50 p-5 sm:p-6 dark:border-sky-400/35 dark:from-[#081229] dark:via-[#0D1333] dark:to-[#071832]"
+        >
+          <AnalyticsConstellationBackdrop isDark={isDark} />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/80 to-transparent"
+          />
+
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span className="inline-flex items-center gap-1.5 text-[#6D28D9] dark:text-sky-300">
-                  <Crown className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                  <Crown className="animate-crown-levitate h-4 w-4 text-amber-500" aria-hidden="true" />
                   <span>SSC Gamification · XP Points, Live Activity &amp; Progress</span>
                 </span>
                 <SampleTag />
@@ -409,27 +432,37 @@ export function AnalyticsLeaderboardSection({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="rounded-2xl border border-violet-200/80 bg-white/80 px-4 py-2.5 text-right tabular-nums dark:border-violet-400/30 dark:bg-[#050A17]/80">
-                <div className="text-[10px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                  Total XP · SAMPLE DATA
+            <div className="flex flex-wrap items-center gap-4">
+              <XpOrbitalGauge
+                totalXp={sampleLevel.totalXp}
+                level={sampleLevel.currentLevel}
+                levelName={sampleLevel.currentLevelName}
+                progressPct={sampleLevel.tierProgressPct}
+                subtitle="SAMPLE XP"
+                accent="sample"
+              />
+              <div className="flex flex-col items-start gap-2.5 sm:items-end">
+                <div className="holo-sheen rounded-2xl border border-violet-200/80 bg-white/85 px-4 py-2.5 text-left tabular-nums sm:text-right dark:border-violet-400/30 dark:bg-[#050A17]/85">
+                  <div className="text-[10px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
+                    Total XP · SAMPLE DATA
+                  </div>
+                  <div className="font-mono text-xl font-extrabold text-[#6D28D9] dark:text-sky-300">
+                    {sampleLevel.totalXp.toLocaleString('en-IN')} XP
+                  </div>
                 </div>
-                <div className="font-mono text-xl font-extrabold text-[#6D28D9] dark:text-sky-300">
-                  {sampleLevel.totalXp.toLocaleString('en-IN')} XP
-                </div>
+                <button
+                  type="button"
+                  onClick={onNavigateChallenges}
+                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white electric-cta"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Earn Real XP in Arena</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onNavigateChallenges}
-                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white electric-cta"
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Earn Real XP in Arena</span>
-              </button>
             </div>
           </div>
 
-          <div className="mt-5 space-y-2">
+          <div className="relative z-10 mt-5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
               <span className="font-semibold">
                 Tier Progress ({sampleLevel.tierProgressPct}%) — {sampleLevel.nextLevelLabel}
@@ -447,22 +480,26 @@ export function AnalyticsLeaderboardSection({
             />
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-            {sample.levelProgression.map((tier) => {
+          <div className="relative z-10 mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {sample.levelProgression.map((tier, idx) => {
               const isCurrent = tier.status === 'Current Level';
               const isCompleted = tier.status === 'Completed';
               return (
-                <div
+                <motion.div
                   key={tier.level}
-                  className={`rounded-2xl border p-3 text-center transition-all ${
+                  initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.36, delay: 0.05 + idx * 0.04, ease: EASE_PREMIUM }}
+                  whileHover={{ y: -3, scale: 1.02 }}
+                  className={`holo-sheen rounded-2xl border p-3 text-center ${
                     isCurrent
-                      ? 'border-[#6D28D9] bg-gradient-to-b from-violet-100/90 via-indigo-50/90 to-sky-100/70 shadow-md shadow-violet-500/15 ring-1 ring-[#6D28D9]/40 dark:border-amber-400/70 dark:from-violet-950/80 dark:via-[#121B42] dark:to-sky-950/60 dark:ring-amber-400/35'
+                      ? 'holo-sheen-active border-[#6D28D9] bg-gradient-to-b from-violet-100/90 via-indigo-50/90 to-sky-100/70 shadow-md shadow-violet-500/15 ring-1 ring-[#6D28D9]/40 dark:border-amber-400/70 dark:from-violet-950/80 dark:via-[#121B42] dark:to-sky-950/60 dark:ring-amber-400/35'
                       : 'border-emerald-300/80 bg-emerald-50/75 dark:border-emerald-500/35 dark:bg-emerald-950/25'
                   }`}
                 >
                   <div className="flex items-center justify-center gap-1 font-mono text-[10px] font-bold text-slate-500 dark:text-slate-400">
                     {isCurrent ? (
-                      <Crown className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                      <Crown className="animate-crown-levitate h-3 w-3 text-amber-500" aria-hidden="true" />
                     ) : isCompleted ? (
                       <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                     ) : null}
@@ -483,14 +520,14 @@ export function AnalyticsLeaderboardSection({
                   >
                     {tier.status}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
-        </div>
+        </motion.div>
 
         {/* 2. Filled Live Activity & Progress Statistic Cards (12 Cards + Insights) */}
-        <div className="space-y-3">
+        <ScrollReveal className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
               <BarChart3 className="h-4 w-4 text-[#0284C7]" aria-hidden="true" />
@@ -503,189 +540,217 @@ export function AnalyticsLeaderboardSection({
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 tabular-nums">
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Answered</span>
-                <ListChecks className="h-4 w-4 text-blue-600 dark:text-sky-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(37, 99, 235, 0.16)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Answered</span>
+                  <ListChecks className="h-4 w-4 text-blue-600 dark:text-sky-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-slate-900 dark:text-white">
+                  <AnimatedCounter value={sampleStats.answered} />
+                </div>
+                <AnimatedProgressBar percentage={100} fillClassName="bg-gradient-to-r from-blue-600 to-sky-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-slate-900 dark:text-white">
-                <AnimatedCounter value={sampleStats.answered} />
-              </div>
-              <AnimatedProgressBar percentage={100} fillClassName="bg-gradient-to-r from-blue-600 to-sky-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Correct</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(16, 185, 129, 0.16)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Correct</span>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <AnimatedCounter value={sampleStats.correct} />
+                </div>
+                <AnimatedProgressBar percentage={sampleStats.accuracyPct} fillClassName="bg-gradient-to-r from-emerald-500 to-teal-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                <AnimatedCounter value={sampleStats.correct} />
-              </div>
-              <AnimatedProgressBar percentage={sampleStats.accuracyPct} fillClassName="bg-gradient-to-r from-emerald-500 to-teal-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Incorrect</span>
-                <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(244, 63, 94, 0.16)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Incorrect</span>
+                  <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-rose-600 dark:text-rose-400">
+                  <AnimatedCounter value={sampleStats.incorrect} />
+                </div>
+                <AnimatedProgressBar percentage={(sampleStats.incorrect / sampleStats.answered) * 100} fillClassName="bg-gradient-to-r from-rose-500 to-orange-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-rose-600 dark:text-rose-400">
-                <AnimatedCounter value={sampleStats.incorrect} />
-              </div>
-              <AnimatedProgressBar percentage={(sampleStats.incorrect / sampleStats.answered) * 100} fillClassName="bg-gradient-to-r from-rose-500 to-orange-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Accuracy</span>
-                <Target className="h-4 w-4 text-[#0284C7] dark:text-sky-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(14, 165, 233, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Accuracy</span>
+                  <Target className="h-4 w-4 text-[#0284C7] dark:text-sky-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-[#0284C7] dark:text-sky-300">
+                  <AnimatedCounter value={sampleStats.accuracyPct} decimals={2} />%
+                </div>
+                <AnimatedProgressBar percentage={sampleStats.accuracyPct} fillClassName="bg-gradient-to-r from-[#0EA5E9] to-[#6366F1]" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-[#0284C7] dark:text-sky-300">
-                <AnimatedCounter value={sampleStats.accuracyPct} decimals={2} />%
-              </div>
-              <AnimatedProgressBar percentage={sampleStats.accuracyPct} fillClassName="bg-gradient-to-r from-[#0EA5E9] to-[#6366F1]" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Quizzes Done</span>
-                <ClipboardCheck className="h-4 w-4 text-[#6D28D9] dark:text-violet-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(109, 40, 217, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Quizzes Done</span>
+                  <ClipboardCheck className="h-4 w-4 text-[#6D28D9] dark:text-violet-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-[#6D28D9] dark:text-violet-300">
+                  <AnimatedCounter value={sampleStats.quizzesCompleted} />
+                </div>
+                <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  {sampleStats.totalQuizzesAttempted} attempted · {sampleStats.totalExamsAttempted} exams
+                </div>
               </div>
-              <div className="font-mono text-2xl font-extrabold text-[#6D28D9] dark:text-violet-300">
-                <AnimatedCounter value={sampleStats.quizzesCompleted} />
-              </div>
-              <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                {sampleStats.totalQuizzesAttempted} attempted · {sampleStats.totalExamsAttempted} exams
-              </div>
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Best Score</span>
-                <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(245, 158, 11, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Best Score</span>
+                  <Trophy className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-amber-600 dark:text-amber-300">
+                  <AnimatedCounter value={sampleStats.bestScorePct} />%
+                </div>
+                <AnimatedProgressBar percentage={100} fillClassName="bg-gradient-to-r from-amber-400 to-orange-500" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-amber-600 dark:text-amber-300">
-                <AnimatedCounter value={sampleStats.bestScorePct} />%
-              </div>
-              <AnimatedProgressBar percentage={100} fillClassName="bg-gradient-to-r from-amber-400 to-orange-500" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Streak</span>
-                <Flame className="h-4 w-4 text-orange-500" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(249, 115, 22, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Streak</span>
+                  <Flame className="h-4 w-4 text-orange-500" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-orange-600 dark:text-orange-300">
+                  <AnimatedCounter value={sampleStats.streakDays} /> days
+                </div>
+                <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Active study run</div>
               </div>
-              <div className="font-mono text-2xl font-extrabold text-orange-600 dark:text-orange-300">
-                <AnimatedCounter value={sampleStats.streakDays} /> days
-              </div>
-              <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">Active study run</div>
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card col-span-2 flex flex-col justify-between gap-2 rounded-2xl p-4 sm:col-span-2 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Study Time · SAMPLE</span>
-                <Clock className="h-4 w-4 text-[#0EA5E9]" aria-hidden="true" />
+            <HoloMetricCard className="glass-card col-span-2 rounded-2xl p-4 sm:col-span-2 lg:col-span-2" spotlightColor="rgba(14, 165, 233, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Study Time · SAMPLE</span>
+                  <Clock className="h-4 w-4 text-[#0EA5E9]" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
+                  {sampleStats.totalStudyTimeLabel}
+                </div>
+                <AnimatedProgressBar percentage={86} fillClassName="bg-gradient-to-r from-sky-500 to-blue-600" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-xl font-extrabold text-slate-900 sm:text-2xl dark:text-white">
-                {sampleStats.totalStudyTimeLabel}
-              </div>
-              <AnimatedProgressBar percentage={86} fillClassName="bg-gradient-to-r from-sky-500 to-blue-600" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Chapters</span>
-                <BookOpen className="h-4 w-4 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(20, 184, 166, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Chapters</span>
+                  <BookOpen className="h-4 w-4 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-teal-600 dark:text-teal-300">
+                  {sampleStats.completedChapters} / {sampleStats.totalChapters}
+                </div>
+                <AnimatedProgressBar percentage={sampleStats.learningProgressPct} fillClassName="bg-gradient-to-r from-teal-500 to-emerald-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-teal-600 dark:text-teal-300">
-                {sampleStats.completedChapters} / {sampleStats.totalChapters}
-              </div>
-              <AnimatedProgressBar percentage={sampleStats.learningProgressPct} fillClassName="bg-gradient-to-r from-teal-500 to-emerald-400" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Learning Progress</span>
-                <TrendingUp className="h-4 w-4 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(6, 182, 212, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Learning Progress</span>
+                  <TrendingUp className="h-4 w-4 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-cyan-600 dark:text-cyan-300">
+                  <AnimatedCounter value={sampleStats.learningProgressPct} />%
+                </div>
+                <AnimatedProgressBar percentage={sampleStats.learningProgressPct} fillClassName="bg-gradient-to-r from-cyan-500 to-blue-500" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
               </div>
-              <div className="font-mono text-2xl font-extrabold text-cyan-600 dark:text-cyan-300">
-                <AnimatedCounter value={sampleStats.learningProgressPct} />%
-              </div>
-              <AnimatedProgressBar percentage={sampleStats.learningProgressPct} fillClassName="bg-gradient-to-r from-cyan-500 to-blue-500" trackClassName="h-1.5 rounded-full bg-slate-200/80 dark:bg-[#040919]" />
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex flex-col justify-between gap-2 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Achievements</span>
-                <Award className="h-4 w-4 text-fuchsia-600 dark:text-fuchsia-300" aria-hidden="true" />
+            <HoloMetricCard className="glass-card rounded-2xl p-4" spotlightColor="rgba(217, 70, 239, 0.18)">
+              <div className="flex h-full flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Achievements</span>
+                  <Award className="h-4 w-4 text-fuchsia-600 dark:text-fuchsia-300" aria-hidden="true" />
+                </div>
+                <div className="font-mono text-2xl font-extrabold text-fuchsia-600 dark:text-fuchsia-300">
+                  {sampleStats.achievementsUnlocked} / {sampleStats.achievementsUnlocked}
+                </div>
+                <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">9/9 core badges unlocked</div>
               </div>
-              <div className="font-mono text-2xl font-extrabold text-fuchsia-600 dark:text-fuchsia-300">
-                {sampleStats.achievementsUnlocked} / {sampleStats.achievementsUnlocked}
-              </div>
-              <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">9/9 core badges unlocked</div>
-            </div>
+            </HoloMetricCard>
           </div>
 
           {/* Strongest Subject, Subject Needing Practice & Overall Progress Insights */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="glass-card flex items-center justify-between gap-3 rounded-2xl border border-emerald-300/70 bg-emerald-50/55 p-4 dark:border-emerald-500/35 dark:bg-emerald-950/25">
-              <div>
-                <div className="text-[11px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
-                  Strongest Subject · SAMPLE
+            <HoloMetricCard className="glass-card rounded-2xl border border-emerald-300/70 bg-emerald-50/55 p-4 dark:border-emerald-500/35 dark:bg-emerald-950/25" spotlightColor="rgba(16, 185, 129, 0.16)">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold tracking-wide text-emerald-700 uppercase dark:text-emerald-300">
+                    Strongest Subject · SAMPLE
+                  </div>
+                  <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
+                    {sample.insights.strongestSubject.subject}
+                  </div>
+                  <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                    {sample.insights.strongestSubject.correct}/{sample.insights.strongestSubject.attempted} correct · {sample.insights.strongestSubject.xpEarned} XP
+                  </div>
                 </div>
-                <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-                  {sample.insights.strongestSubject.subject}
-                </div>
-                <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                  {sample.insights.strongestSubject.correct}/{sample.insights.strongestSubject.attempted} correct · {sample.insights.strongestSubject.xpEarned} XP
-                </div>
+                <span className="font-mono text-2xl font-extrabold text-emerald-600 tabular-nums dark:text-emerald-300">
+                  <AnimatedCounter value={sample.insights.strongestSubject.accuracyPct} decimals={2} />%
+                </span>
               </div>
-              <span className="font-mono text-2xl font-extrabold text-emerald-600 tabular-nums dark:text-emerald-300">
-                {sample.insights.strongestSubject.accuracyPct}%
-              </span>
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex items-center justify-between gap-3 rounded-2xl border border-amber-300/70 bg-amber-50/60 p-4 dark:border-amber-500/35 dark:bg-amber-950/25">
-              <div>
-                <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
-                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Needs More Practice · SAMPLE</span>
+            <HoloMetricCard className="glass-card rounded-2xl border border-amber-300/70 bg-amber-50/60 p-4 dark:border-amber-500/35 dark:bg-amber-950/25" spotlightColor="rgba(245, 158, 11, 0.16)">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-amber-800 uppercase dark:text-amber-300">
+                    <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Needs More Practice · SAMPLE</span>
+                  </div>
+                  <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
+                    {sample.insights.needsPracticeSubject.subject}
+                  </div>
+                  <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                    {sample.insights.needsPracticeSubject.correct}/{sample.insights.needsPracticeSubject.attempted} correct · {sample.insights.needsPracticeSubject.incorrect} to review
+                  </div>
                 </div>
-                <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-                  {sample.insights.needsPracticeSubject.subject}
-                </div>
-                <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                  {sample.insights.needsPracticeSubject.correct}/{sample.insights.needsPracticeSubject.attempted} correct · {sample.insights.needsPracticeSubject.incorrect} to review
-                </div>
+                <span className="font-mono text-2xl font-extrabold text-amber-700 tabular-nums dark:text-amber-300">
+                  <AnimatedCounter value={sample.insights.needsPracticeSubject.accuracyPct} />%
+                </span>
               </div>
-              <span className="font-mono text-2xl font-extrabold text-amber-700 tabular-nums dark:text-amber-300">
-                {sample.insights.needsPracticeSubject.accuracyPct}%
-              </span>
-            </div>
+            </HoloMetricCard>
 
-            <div className="glass-card flex items-center justify-between gap-3 rounded-2xl border border-sky-300/70 bg-sky-50/60 p-4 dark:border-sky-500/35 dark:bg-sky-950/25">
-              <div>
-                <div className="text-[11px] font-bold tracking-wide text-sky-800 uppercase dark:text-sky-300">
-                  Overall Learning Progress · SAMPLE
+            <HoloMetricCard className="glass-card rounded-2xl border border-sky-300/70 bg-sky-50/60 p-4 dark:border-sky-500/35 dark:bg-sky-950/25" spotlightColor="rgba(14, 165, 233, 0.16)">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold tracking-wide text-sky-800 uppercase dark:text-sky-300">
+                    Overall Learning Progress · SAMPLE
+                  </div>
+                  <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
+                    {sampleStats.completedChapters} of {sampleStats.totalChapters} Chapters
+                  </div>
+                  <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                    {sampleStats.totalChapters - sampleStats.completedChapters} remaining across 9 SSC subjects
+                  </div>
                 </div>
-                <div className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-                  {sampleStats.completedChapters} of {sampleStats.totalChapters} Chapters
-                </div>
-                <div className="font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                  {sampleStats.totalChapters - sampleStats.completedChapters} remaining across 9 SSC subjects
-                </div>
+                <span className="font-mono text-2xl font-extrabold text-[#0284C7] tabular-nums dark:text-sky-300">
+                  <AnimatedCounter value={sampleStats.learningProgressPct} />%
+                </span>
               </div>
-              <span className="font-mono text-2xl font-extrabold text-[#0284C7] tabular-nums dark:text-sky-300">
-                {sampleStats.learningProgressPct}%
-              </span>
-            </div>
+            </HoloMetricCard>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 3. Subject-wise Accuracy Chart + Full 9-Subject Table + Subject Comparison */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="glass-surface rounded-3xl p-5 lg:col-span-7">
+        <ScrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="glass-surface holo-sheen rounded-3xl p-5 lg:col-span-7">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -721,7 +786,7 @@ export function AnalyticsLeaderboardSection({
                       ];
                     }}
                   />
-                  <Bar dataKey="accuracyPct" radius={[8, 8, 0, 0]} maxBarSize={42}>
+                  <Bar dataKey="accuracyPct" radius={[8, 8, 0, 0]} maxBarSize={42} isAnimationActive animationDuration={950} animationEasing="ease-out">
                     {sample.subjectAccuracy.map((entry) => (
                       <Cell key={entry.subjectId} fill={entry.color} />
                     ))}
@@ -731,7 +796,7 @@ export function AnalyticsLeaderboardSection({
             </div>
           </div>
 
-          <div className="glass-surface rounded-3xl p-5 lg:col-span-5">
+          <div className="glass-surface holo-sheen rounded-3xl p-5 lg:col-span-5">
             <div className="mb-4">
               <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <Target className="h-4 w-4 text-emerald-500" aria-hidden="true" />
@@ -757,16 +822,16 @@ export function AnalyticsLeaderboardSection({
                   />
                   <YAxis tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="correct" name="Correct" stackId="a" fill="#10B981" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="incorrect" name="Incorrect" stackId="a" fill="#F43F5E" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="correct" name="Correct" stackId="a" fill="#10B981" radius={[0, 0, 0, 0]} isAnimationActive animationDuration={900} />
+                  <Bar dataKey="incorrect" name="Incorrect" stackId="a" fill="#F43F5E" radius={[6, 6, 0, 0]} isAnimationActive animationDuration={1050} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Full 9-Subject Accuracy & Progress Table */}
-        <div className="glass-surface rounded-3xl p-5">
+        <ScrollReveal className="glass-surface rounded-3xl p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
               <BookOpen className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
@@ -793,7 +858,7 @@ export function AnalyticsLeaderboardSection({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#172544]">
                 {sample.subjectAccuracy.map((s) => (
-                  <tr key={s.subjectId} className="hover:bg-slate-50/70 dark:hover:bg-[#0A1328]/60">
+                  <tr key={s.subjectId} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-[#0A1328]/60">
                     <td className="py-2.5 pr-3 font-bold text-slate-900 dark:text-white">
                       <span className="inline-flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.color }} aria-hidden="true" />
@@ -818,11 +883,11 @@ export function AnalyticsLeaderboardSection({
               </tbody>
             </table>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 4. Seven-Day XP Activity (Total 3,250 XP) + XP Earning Breakdown */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="glass-surface space-y-4 rounded-3xl p-5 lg:col-span-6">
+        <ScrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="glass-surface holo-sheen space-y-4 rounded-3xl p-5 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -839,6 +904,12 @@ export function AnalyticsLeaderboardSection({
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={sample.weeklyXpActivity} margin={{ top: 10, right: 8, left: -12, bottom: 4 }}>
+                  <defs>
+                    <linearGradient id="weeklyXpBarGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="100%" stopColor="#2563EB" />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="shortDay" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11, fontWeight: 600 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
@@ -852,24 +923,32 @@ export function AnalyticsLeaderboardSection({
                       ];
                     }}
                   />
-                  <Bar dataKey="xp" fill="#0EA5E9" radius={[8, 8, 0, 0]} maxBarSize={42} />
+                  <Bar dataKey="xp" fill="url(#weeklyXpBarGrad)" radius={[8, 8, 0, 0]} maxBarSize={42} isAnimationActive animationDuration={950} animationEasing="ease-out" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-              {sample.weeklyXpActivity.map((d) => (
-                <div key={d.day} className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-2 text-center tabular-nums dark:border-[#172544] dark:bg-[#050A17]">
+              {sample.weeklyXpActivity.map((d, i) => (
+                <motion.div
+                  key={d.day}
+                  initial={{ opacity: 0, y: 10 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.3, delay: i * 0.04, ease: EASE_PREMIUM }}
+                  whileHover={{ y: -2, scale: 1.03 }}
+                  className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-2 text-center tabular-nums dark:border-[#172544] dark:bg-[#050A17]"
+                >
                   <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{d.shortDay}</div>
                   <div className="font-mono text-xs font-extrabold text-[#0284C7] dark:text-sky-300">{d.xp} XP</div>
                   <div className="text-[9px] text-slate-500 dark:text-slate-400">{d.questionsAnswered} Q · {d.quizzesCompleted} Qz</div>
                   <div className="font-mono text-[9px] text-slate-600 dark:text-slate-300">{d.studyLabel}</div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
 
-          <div className="glass-surface flex flex-col justify-between gap-4 rounded-3xl p-5 lg:col-span-6">
+          <div className="glass-surface holo-sheen flex flex-col justify-between gap-4 rounded-3xl p-5 lg:col-span-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
@@ -897,6 +976,9 @@ export function AnalyticsLeaderboardSection({
                       outerRadius={76}
                       paddingAngle={2}
                       strokeWidth={0}
+                      isAnimationActive
+                      animationDuration={1000}
+                      animationEasing="ease-out"
                     >
                       {sampleBreakdownData.map((entry) => (
                         <Cell key={entry.id} fill={entry.color} />
@@ -909,13 +991,15 @@ export function AnalyticsLeaderboardSection({
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums dark:text-white">3,250</span>
+                  <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums dark:text-white">
+                    <AnimatedCounter value={3250} />
+                  </span>
                   <span className="text-[10px] font-bold text-slate-500 uppercase dark:text-slate-400">Total XP</span>
                 </div>
               </div>
 
               <ul className="space-y-2.5 sm:col-span-7">
-                {sampleBreakdownData.map((item) => (
+                {sampleBreakdownData.map((item, idx) => (
                   <li key={item.id} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                       <span className="flex min-w-0 items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
@@ -927,18 +1011,25 @@ export function AnalyticsLeaderboardSection({
                       </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-[#040919]">
-                      <div className="h-full rounded-full" style={{ width: `${Math.min(100, item.sharePct * 2.8)}%`, backgroundColor: item.color }} />
+                      <motion.div
+                        initial={{ width: 0 }}
+                        whileInView={{ width: `${Math.min(100, item.sharePct * 2.8)}%` }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.75, delay: idx * 0.06, ease: EASE_PREMIUM }}
+                        className="progress-sheen relative h-full rounded-full"
+                        style={{ backgroundColor: item.color }}
+                      />
                     </div>
                   </li>
                 ))}
               </ul>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 5. Additional Analytics Charts (Monthly XP, Monthly Progress, Study Time, Chapter Completion) */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className="glass-surface rounded-3xl p-5">
+        <ScrollReveal className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="glass-surface holo-sheen rounded-3xl p-5">
             <h3 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
               <Calendar className="h-4 w-4 text-[#7C3AED]" aria-hidden="true" />
               <span>Monthly XP Growth</span>
@@ -950,7 +1041,7 @@ export function AnalyticsLeaderboardSection({
                 <AreaChart data={sample.monthlyAnalytics} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="sampleXpGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.35} />
+                      <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.42} />
                       <stop offset="95%" stopColor="#7C3AED" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
@@ -958,13 +1049,13 @@ export function AnalyticsLeaderboardSection({
                   <XAxis dataKey="month" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${Number(v).toLocaleString('en-IN')} XP`, 'Cumulative XP']} />
-                  <Area type="monotone" dataKey="cumulativeXp" stroke="#7C3AED" strokeWidth={2.5} fill="url(#sampleXpGrad)" />
+                  <Area type="monotone" dataKey="cumulativeXp" stroke="#7C3AED" strokeWidth={2.5} fill="url(#sampleXpGrad)" isAnimationActive animationDuration={1000} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="glass-surface rounded-3xl p-5">
+          <div className="glass-surface holo-sheen rounded-3xl p-5">
             <h3 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
               <TrendingUp className="h-4 w-4 text-emerald-500" aria-hidden="true" />
               <span>Monthly Learning Progress</span>
@@ -978,13 +1069,13 @@ export function AnalyticsLeaderboardSection({
                   <XAxis dataKey="month" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, _n, item) => [`${Number(v)}% (${item?.payload?.completedChapters}/60 chapters)`, 'Progress']} />
-                  <Line type="monotone" dataKey="progressPct" stroke="#10B981" strokeWidth={2.5} dot={{ r: 4, fill: '#10B981' }} />
+                  <Line type="monotone" dataKey="progressPct" stroke="#10B981" strokeWidth={2.75} dot={{ r: 4.5, fill: '#10B981', strokeWidth: 2, stroke: isDark ? '#081229' : '#FFFFFF' }} activeDot={{ r: 6.5 }} isAnimationActive animationDuration={1000} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="glass-surface rounded-3xl p-5">
+          <div className="glass-surface holo-sheen rounded-3xl p-5">
             <h3 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
               <Clock className="h-4 w-4 text-[#0284C7]" aria-hidden="true" />
               <span>Monthly Study Time Chart</span>
@@ -994,17 +1085,23 @@ export function AnalyticsLeaderboardSection({
             <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={sample.monthlyAnalytics} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="monthlyStudyGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="100%" stopColor="#1D4ED8" />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="month" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${Number(v)} hours`, 'Study Time']} />
-                  <Bar dataKey="studyHours" fill="#2563EB" radius={[8, 8, 0, 0]} maxBarSize={48} />
+                  <Bar dataKey="studyHours" fill="url(#monthlyStudyGrad)" radius={[8, 8, 0, 0]} maxBarSize={48} isAnimationActive animationDuration={950} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="glass-surface rounded-3xl p-5">
+          <div className="glass-surface holo-sheen rounded-3xl p-5">
             <h3 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
               <BookOpen className="h-4 w-4 text-teal-500" aria-hidden="true" />
               <span>Chapter Completion by Subject</span>
@@ -1018,17 +1115,17 @@ export function AnalyticsLeaderboardSection({
                   <XAxis dataKey="name" tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 10 }} axisLine={false} tickLine={false} interval={0} tickFormatter={(v: string) => (v.length > 7 ? v.slice(0, 6) : v)} />
                   <YAxis tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="completed" name="Completed" stackId="c" fill="#14B8A6" />
-                  <Bar dataKey="remaining" name="Remaining" stackId="c" fill={isDark ? '#1E325C' : '#CBD5E1'} radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="completed" name="Completed" stackId="c" fill="#14B8A6" isAnimationActive animationDuration={900} />
+                  <Bar dataKey="remaining" name="Remaining" stackId="c" fill={isDark ? '#1E325C' : '#CBD5E1'} radius={[6, 6, 0, 0]} isAnimationActive animationDuration={1020} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 6. Quiz Performance Chart + 10 Records & Exam Performance Chart + 5 Records */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="glass-surface space-y-4 rounded-3xl p-5 lg:col-span-7">
+        <ScrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="glass-surface holo-sheen space-y-4 rounded-3xl p-5 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
                 <ClipboardCheck className="h-4 w-4 text-[#6D28D9]" aria-hidden="true" />
@@ -1040,11 +1137,17 @@ export function AnalyticsLeaderboardSection({
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={sample.recentQuizzes} margin={{ top: 6, right: 6, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="quizScoreGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#A78BFA" />
+                      <stop offset="100%" stopColor="#6D28D9" />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="label" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, _n, item) => [`${Number(v)}% (${item?.payload?.correct}/${item?.payload?.attempted})`, item?.payload?.title || 'Quiz']} />
-                  <Bar dataKey="scorePct" fill="#7C3AED" radius={[6, 6, 0, 0]} maxBarSize={32} />
+                  <Bar dataKey="scorePct" fill="url(#quizScoreGrad)" radius={[6, 6, 0, 0]} maxBarSize={32} isAnimationActive animationDuration={950} animationEasing="ease-out" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1063,7 +1166,7 @@ export function AnalyticsLeaderboardSection({
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#172544]">
                   {sample.recentQuizzes.map((q) => (
-                    <tr key={q.id}>
+                    <tr key={q.id} className="transition-colors hover:bg-slate-50/75 dark:hover:bg-[#0B1530]/60">
                       <td className="py-2 pr-2 font-semibold text-slate-900 dark:text-white">{q.title}</td>
                       <td className="py-2 pr-2 text-slate-600 dark:text-slate-300">{q.subjectName}</td>
                       <td className="py-2 pr-2 font-mono text-[11px] text-slate-500">{q.dateLabel}</td>
@@ -1077,7 +1180,7 @@ export function AnalyticsLeaderboardSection({
             </div>
           </div>
 
-          <div className="glass-surface space-y-4 rounded-3xl p-5 lg:col-span-5">
+          <div className="glass-surface holo-sheen space-y-4 rounded-3xl p-5 lg:col-span-5">
             <h3 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-900 dark:text-white">
               <Award className="h-4 w-4 text-amber-500" aria-hidden="true" />
               <span>Exam Performance &amp; History (5 Records)</span>
@@ -1087,18 +1190,24 @@ export function AnalyticsLeaderboardSection({
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={sample.recentExams} margin={{ top: 6, right: 6, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="examScoreGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#FBBF24" />
+                      <stop offset="100%" stopColor="#D97706" />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid stroke={isDark ? '#172544' : '#E2E8F0'} strokeDasharray="3 3" vertical={false} />
                   <XAxis dataKey="label" tick={{ fill: isDark ? '#CBD5E1' : '#334155', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis domain={[0, 100]} tick={{ fill: isDark ? '#94A3B8' : '#475569', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, _n, item) => [`${Number(v)}% (${item?.payload?.marksObtained}/${item?.payload?.totalMarks})`, item?.payload?.title || 'Exam']} />
-                  <Bar dataKey="percentage" fill="#F59E0B" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                  <Bar dataKey="percentage" fill="url(#examScoreGrad)" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive animationDuration={950} animationEasing="ease-out" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <ul className="space-y-2">
               {sample.recentExams.map((ex) => (
-                <li key={ex.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 text-xs dark:border-[#172544] dark:bg-[#050A17]">
+                <li key={ex.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 text-xs transition-colors hover:border-amber-300/70 dark:border-[#172544] dark:bg-[#050A17] dark:hover:border-amber-400/35">
                   <div className="min-w-0">
                     <div className="truncate font-bold text-slate-900 dark:text-white">{ex.title}</div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -1115,7 +1224,7 @@ export function AnalyticsLeaderboardSection({
               ))}
             </ul>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 7. Chapter-wise Mastery — ALL 60 Real Maharashtra SSC Chapters */}
         <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
@@ -1231,7 +1340,7 @@ export function AnalyticsLeaderboardSection({
         </div>
 
         {/* 8. Badge Progress (All 9 Core Badges — Unlocked in SAMPLE DATA) */}
-        <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
+        <ScrollReveal className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
@@ -1249,10 +1358,15 @@ export function AnalyticsLeaderboardSection({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {sample.badgeProgress.map((b) => (
-              <div
+            {sample.badgeProgress.map((b, idx) => (
+              <motion.div
                 key={b.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50/75 via-white to-sky-50/60 p-4 dark:border-emerald-500/35 dark:from-emerald-950/30 dark:via-[#081228] dark:to-sky-950/30"
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.34, delay: Math.min(idx * 0.04, 0.32), ease: EASE_PREMIUM }}
+                whileHover={{ y: -3, scale: 1.01 }}
+                className="holo-sheen flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/80 bg-gradient-to-br from-emerald-50/75 via-white to-sky-50/60 p-4 dark:border-emerald-500/35 dark:from-emerald-950/30 dark:via-[#081228] dark:to-sky-950/30"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -1283,13 +1397,13 @@ export function AnalyticsLeaderboardSection({
                     ariaLabel={`${b.title} unlocked`}
                   />
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* 9. 12 Sample Unlocked Achievements Showcase */}
-        <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
+        <ScrollReveal className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
@@ -1307,10 +1421,15 @@ export function AnalyticsLeaderboardSection({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {sample.achievements.map((ach) => (
-              <div
+            {sample.achievements.map((ach, idx) => (
+              <motion.div
                 key={ach.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/70 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/55 p-3.5 dark:border-emerald-500/35 dark:from-emerald-950/25 dark:via-[#081228] dark:to-sky-950/25"
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{ duration: 0.32, delay: Math.min(idx * 0.03, 0.32), ease: EASE_PREMIUM }}
+                whileHover={{ y: -3, scale: 1.015 }}
+                className="holo-sheen flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/70 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/55 p-3.5 dark:border-emerald-500/35 dark:from-emerald-950/25 dark:via-[#081228] dark:to-sky-950/25"
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="min-w-0 space-y-1">
@@ -1329,17 +1448,17 @@ export function AnalyticsLeaderboardSection({
                   <span className="text-slate-500 dark:text-slate-400">Unlocked {ach.unlockedLabel}</span>
                   <span className="font-mono text-[#6D28D9] dark:text-sky-300">+{ach.xpBonus} XP</span>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
-        </div>
+        </ScrollReveal>
 
-        {/* 10. Student Leaderboard — Fictional Anonymous SAMPLE DATA */}
-        <div className="glass-surface space-y-4 rounded-3xl p-5 sm:p-6">
+        {/* 10. Student Leaderboard — Fictional Anonymous SAMPLE DATA with 4K Animated Champion Podium */}
+        <ScrollReveal className="glass-surface relative overflow-hidden space-y-5 rounded-3xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
-                <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" />
+                <Trophy className="animate-crown-levitate h-5 w-5 text-amber-500" aria-hidden="true" />
                 <span>SSC Student Leaderboard (Anonymous Aliases)</span>
                 <SampleTag />
               </h3>
@@ -1349,22 +1468,46 @@ export function AnalyticsLeaderboardSection({
             </div>
 
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-[#1E325C] dark:bg-[#050A17]">
-              {(['weekly', 'monthly', 'overall'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setSampleBoardPeriod(p)}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
-                    sampleBoardPeriod === p
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+              {(['weekly', 'monthly', 'overall'] as const).map((p) => {
+                const active = sampleBoardPeriod === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setSampleBoardPeriod(p)}
+                    className={`relative cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
+                      active ? 'text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="sample-board-period-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-[#6D28D9] shadow-sm shadow-violet-500/30"
+                      />
+                    )}
+                    <span className="relative z-10">{p}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          <AnimatedRankPodium
+            periodKey={`sample-${sampleBoardPeriod}`}
+            entries={activeSampleLeaderboard.slice(0, 3).map((entry) => ({
+              rank: entry.rank,
+              alias: entry.alias,
+              level: entry.level,
+              levelName: entry.levelName,
+              xp: entry.xp,
+              quizzesCompleted: entry.quizzesCompleted,
+              accuracyPct: entry.accuracyPct,
+              rankDelta: entry.rankDelta,
+              isHighlighted: entry.alias === 'SSC Scholar #84A1',
+              highlightTag: 'SAMPLE PROFILE',
+            }))}
+          />
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] text-left text-xs tabular-nums">
@@ -1378,46 +1521,86 @@ export function AnalyticsLeaderboardSection({
                   <th className="py-2 text-right">XP ({sampleBoardPeriod})</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#172544]">
-                {activeSampleLeaderboard.map((entry) => (
-                  <tr
-                    key={`${sampleBoardPeriod}-${entry.alias}`}
-                    className={
-                      entry.alias === 'SSC Scholar #84A1'
-                        ? 'bg-sky-50/75 font-semibold dark:bg-sky-950/35'
-                        : ''
-                    }
-                  >
-                    <td className="py-2.5 pr-3 font-mono font-bold text-slate-900 dark:text-white">
-                      #{entry.rank}{' '}
-                      {entry.rankDelta > 0 && (
-                        <span className="ml-1 text-[10px] text-emerald-600 dark:text-emerald-400">▲{entry.rankDelta}</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-3 text-slate-900 dark:text-white">
-                      <span>{entry.alias}</span>
-                      {entry.alias === 'SSC Scholar #84A1' && (
-                        <span className="ml-1.5 rounded bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-bold text-amber-950 dark:bg-amber-500/30 dark:text-amber-200">
-                          SAMPLE PROFILE
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
-                      Level {entry.level} · {entry.levelName}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-mono">{entry.quizzesCompleted}</td>
-                    <td className="py-2.5 pr-3 text-right font-mono text-emerald-600 dark:text-emerald-400">
-                      {entry.accuracyPct}%
-                    </td>
-                    <td className="py-2.5 text-right font-mono font-bold text-[#6D28D9] dark:text-sky-300">
-                      {entry.xp.toLocaleString('en-IN')} XP
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              <AnimatePresence mode="wait">
+                <motion.tbody
+                  key={`sample-rows-${sampleBoardPeriod}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.22 }}
+                  className="divide-y divide-slate-100 dark:divide-[#172544]"
+                >
+                  {activeSampleLeaderboard.map((entry, idx) => {
+                    const topXp = activeSampleLeaderboard[0]?.xp || 1;
+                    const xpShare = Math.round((entry.xp / topXp) * 100);
+                    return (
+                      <motion.tr
+                        key={`${sampleBoardPeriod}-${entry.alias}`}
+                        initial={{ opacity: 0, x: -12 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.3, delay: idx * 0.04, ease: EASE_PREMIUM }}
+                        className={`transition-colors hover:bg-slate-50/85 dark:hover:bg-[#0D1A3B]/65 ${
+                          entry.alias === 'SSC Scholar #84A1'
+                            ? 'bg-sky-50/75 font-semibold dark:bg-sky-950/35'
+                            : ''
+                        }`}
+                      >
+                        <td className="py-2.5 pr-3 font-mono font-bold text-slate-900 dark:text-white">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-extrabold ${
+                                entry.rank === 1
+                                  ? 'bg-amber-400/90 text-slate-950 shadow-sm'
+                                  : entry.rank === 2
+                                    ? 'bg-sky-200/90 text-slate-900 dark:bg-sky-400/30 dark:text-sky-100'
+                                    : entry.rank === 3
+                                      ? 'bg-orange-200/90 text-orange-950 dark:bg-orange-500/30 dark:text-orange-200'
+                                      : 'text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              #{entry.rank}
+                            </span>
+                            {entry.rankDelta > 0 && (
+                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400">▲{entry.rankDelta}</span>
+                            )}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3 text-slate-900 dark:text-white">
+                          <span>{entry.alias}</span>
+                          {entry.alias === 'SSC Scholar #84A1' && (
+                            <span className="ml-1.5 rounded bg-amber-200/80 px-1.5 py-0.5 text-[9px] font-bold text-amber-950 dark:bg-amber-500/30 dark:text-amber-200">
+                              SAMPLE PROFILE
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
+                          Level {entry.level} · {entry.levelName}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right font-mono">{entry.quizzesCompleted}</td>
+                        <td className="py-2.5 pr-3 text-right font-mono text-emerald-600 dark:text-emerald-400">
+                          {entry.accuracyPct}%
+                        </td>
+                        <td className="py-2.5 text-right font-mono font-bold text-[#6D28D9] dark:text-sky-300">
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <span>{entry.xp.toLocaleString('en-IN')} XP</span>
+                            <span className="h-1 w-20 overflow-hidden rounded-full bg-slate-200/75 dark:bg-[#0B1530]">
+                              <motion.span
+                                initial={{ width: 0 }}
+                                animate={{ width: `${xpShare}%` }}
+                                transition={{ duration: 0.6, delay: 0.1 + idx * 0.04, ease: EASE_PREMIUM }}
+                                className="block h-full rounded-full bg-gradient-to-r from-[#6D28D9] to-[#0EA5E9]"
+                              />
+                            </span>
+                          </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </motion.tbody>
+              </AnimatePresence>
             </table>
           </div>
-        </div>
+        </ScrollReveal>
       </div>
         </>
       )}
@@ -1425,7 +1608,7 @@ export function AnalyticsLeaderboardSection({
       {/* ================================================================= */}
       {/* PART 2: REAL BROWSER-SAVED STUDENT ACTIVITY (SEPARATE, ZERO-START) */}
       {/* ================================================================= */}
-      <div className={`space-y-5 ${demoDataEnabled ? 'border-t-2 border-dashed border-slate-300/80 pt-6 dark:border-[#1E325C]' : ''}`}>
+      <ScrollReveal className={`space-y-5 ${demoDataEnabled ? 'border-t-2 border-dashed border-slate-300/80 pt-6 dark:border-[#1E325C]' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-extrabold text-slate-900 dark:text-white">
@@ -1445,50 +1628,66 @@ export function AnalyticsLeaderboardSection({
           </span>
         </div>
 
-        <div className="glass-surface space-y-4 rounded-3xl p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-            <span>
-              Your Real Tier Progress ({liveLevel.progressPct}%) · +{studentStats.xpToday} XP Today
-            </span>
-            <span>
-              {liveLevel.nextLevelXp !== null
-                ? `${liveXpRemaining} XP to Level ${liveLevel.level + 1} (${LEVEL_TIERS[liveLevel.level]?.name || 'Next Tier'})`
-                : 'Maximum Tier Reached'}
-            </span>
-          </div>
-          <AnimatedProgressBar percentage={liveLevel.progressPct} completed={liveLevel.nextLevelXp === null} ariaLabel="Your real browser XP level progress" />
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7 tabular-nums">
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Answered</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-slate-900 dark:text-white"><AnimatedCounter value={studentStats.totalQuestionsAnswered} /></div>
-            </div>
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Correct</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-400"><AnimatedCounter value={studentStats.totalCorrectAnswers} /></div>
-            </div>
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Incorrect</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-rose-600 dark:text-rose-400"><AnimatedCounter value={studentStats.totalIncorrectAnswers} /></div>
-            </div>
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Accuracy</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-[#0284C7] dark:text-sky-300"><AnimatedCounter value={studentStats.accuracyPct} />%</div>
-            </div>
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Quizzes Done</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-[#6D28D9] dark:text-violet-300"><AnimatedCounter value={studentStats.quizzesCompleted} /></div>
-            </div>
-            <div className="glass-card rounded-2xl p-3.5">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Live Badges</div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-300">{unlockedMap.size} / {achievementDefs.length}</div>
-            </div>
-            <div className="glass-card col-span-2 rounded-2xl p-3.5 sm:col-span-2 lg:col-span-1">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                <span>Streak</span>
+        <div className="glass-surface relative overflow-hidden space-y-4 rounded-3xl p-5">
+          <AnalyticsConstellationBackdrop isDark={isDark} />
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex-1 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
+                <span>
+                  Your Real Tier Progress ({liveLevel.progressPct}%) · +{studentStats.xpToday} XP Today
+                </span>
+                <span>
+                  {liveLevel.nextLevelXp !== null
+                    ? `${liveXpRemaining} XP to Level ${liveLevel.level + 1} (${LEVEL_TIERS[liveLevel.level]?.name || 'Next Tier'})`
+                    : 'Maximum Tier Reached'}
+                </span>
               </div>
-              <div className="mt-1 font-mono text-xl font-extrabold text-amber-600 dark:text-amber-300"><AnimatedCounter value={studentStats.streakDays} />d</div>
+              <AnimatedProgressBar percentage={liveLevel.progressPct} completed={liveLevel.nextLevelXp === null} ariaLabel="Your real browser XP level progress" />
+
+              <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4 lg:grid-cols-7 tabular-nums">
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(56, 189, 248, 0.14)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Answered</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-slate-900 dark:text-white"><AnimatedCounter value={studentStats.totalQuestionsAnswered} /></div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(16, 185, 129, 0.14)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Correct</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-400"><AnimatedCounter value={studentStats.totalCorrectAnswers} /></div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(244, 63, 94, 0.14)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Incorrect</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-rose-600 dark:text-rose-400"><AnimatedCounter value={studentStats.totalIncorrectAnswers} /></div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(14, 165, 233, 0.16)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Accuracy</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-[#0284C7] dark:text-sky-300"><AnimatedCounter value={studentStats.accuracyPct} />%</div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(109, 40, 217, 0.16)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Quizzes Done</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-[#6D28D9] dark:text-violet-300"><AnimatedCounter value={studentStats.quizzesCompleted} /></div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card rounded-2xl p-3.5" spotlightColor="rgba(16, 185, 129, 0.16)">
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Live Badges</div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-emerald-600 dark:text-emerald-300">{unlockedMap.size} / {achievementDefs.length}</div>
+                </HoloMetricCard>
+                <HoloMetricCard className="glass-card col-span-2 rounded-2xl p-3.5 sm:col-span-2 lg:col-span-1" spotlightColor="rgba(245, 158, 11, 0.16)">
+                  <div className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <Flame className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>Streak</span>
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-extrabold text-amber-600 dark:text-amber-300"><AnimatedCounter value={studentStats.streakDays} />d</div>
+                </HoloMetricCard>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 justify-center">
+              <XpOrbitalGauge
+                totalXp={studentStats.totalXp}
+                level={liveLevel.level}
+                levelName={liveLevel.name}
+                progressPct={liveLevel.progressPct}
+                subtitle="REAL XP"
+                accent="real"
+              />
             </div>
           </div>
         </div>
@@ -1549,67 +1748,110 @@ export function AnalyticsLeaderboardSection({
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2.5 dark:border-[#172544]">
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-[#1E325C] dark:bg-[#050A17]">
-                {(['weekly', 'monthly', 'overall'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setLivePeriod(p)}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold capitalize ${
-                      livePeriod === p ? 'bg-[#1E3A8A] text-white dark:bg-blue-600' : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
+                {(['weekly', 'monthly', 'overall'] as const).map((p) => {
+                  const active = livePeriod === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setLivePeriod(p)}
+                      className={`relative cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
+                        active ? 'text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="live-board-period-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-lg bg-[#1E3A8A] dark:bg-blue-600"
+                        />
+                      )}
+                      <span className="relative z-10">{p}</span>
+                    </button>
+                  );
+                })}
               </div>
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-[#1E325C] dark:bg-[#050A17]">
-                {([{ id: 'xp', label: 'By XP' }, { id: 'quiz', label: 'Accuracy' }, { id: 'challenge', label: 'Challenges' }] as const).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setLiveSortBy(m.id)}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                      liveSortBy === m.id ? 'bg-[#6D28D9] text-white' : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+                {([{ id: 'xp', label: 'By XP' }, { id: 'quiz', label: 'Accuracy' }, { id: 'challenge', label: 'Challenges' }] as const).map((m) => {
+                  const active = liveSortBy === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setLiveSortBy(m.id)}
+                      className={`relative cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active ? 'text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="live-board-sort-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-lg bg-[#6D28D9]"
+                        />
+                      )}
+                      <span className="relative z-10">{m.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {boardError ? (
               <p className="py-4 text-center text-xs text-rose-500">{boardError}</p>
             ) : !leaderboard || leaderboard.entries.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-[#172544]">
+              <div className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-[#172544]">
                 No live browser entries yet. Complete a quiz or challenge in this browser to appear in the live rankings!
-              </p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500 dark:border-[#172544]">
-                      <th className="py-2 pr-3">Rank</th>
-                      <th className="py-2 pr-3">Alias</th>
-                      <th className="py-2 pr-3">Level</th>
-                      <th className="py-2 pr-3 text-right">Quizzes</th>
-                      <th className="py-2 pr-3 text-right">Accuracy</th>
-                      <th className="py-2 text-right">XP</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-[#172544]">
-                    {leaderboard.entries.map((entry) => (
-                      <tr key={`${entry.rank}-${entry.displayName}`} className={entry.isCurrentUser ? 'bg-sky-50/75 font-semibold dark:bg-sky-950/35' : ''}>
-                        <td className="py-2 pr-3 font-mono font-bold">#{entry.rank}</td>
-                        <td className="py-2 pr-3">{entry.displayName}</td>
-                        <td className="py-2 pr-3 text-slate-500">L{entry.level} · {entry.levelName}</td>
-                        <td className="py-2 pr-3 text-right font-mono">{entry.quizzesCompleted}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-emerald-600 dark:text-emerald-400">{entry.accuracyPct}%</td>
-                        <td className="py-2 text-right font-mono font-bold text-[#6D28D9] dark:text-sky-300">{livePeriod === 'overall' ? entry.totalXp : entry.periodXp} XP</td>
+              <div className="space-y-4">
+                <AnimatedRankPodium
+                  periodKey={`live-${livePeriod}-${liveSortBy}`}
+                  entries={leaderboard.entries.slice(0, 3).map((entry) => ({
+                    rank: entry.rank,
+                    alias: entry.displayName,
+                    level: entry.level,
+                    levelName: entry.levelName,
+                    xp: livePeriod === 'overall' ? entry.totalXp : entry.periodXp,
+                    quizzesCompleted: entry.quizzesCompleted,
+                    accuracyPct: entry.accuracyPct,
+                    isHighlighted: entry.isCurrentUser,
+                    highlightTag: 'YOU',
+                  }))}
+                />
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500 dark:border-[#172544]">
+                        <th className="py-2 pr-3">Rank</th>
+                        <th className="py-2 pr-3">Alias</th>
+                        <th className="py-2 pr-3">Level</th>
+                        <th className="py-2 pr-3 text-right">Quizzes</th>
+                        <th className="py-2 pr-3 text-right">Accuracy</th>
+                        <th className="py-2 text-right">XP</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#172544]">
+                      {leaderboard.entries.map((entry, idx) => (
+                        <motion.tr
+                          key={`${entry.rank}-${entry.displayName}`}
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ duration: 0.28, delay: idx * 0.04, ease: EASE_PREMIUM }}
+                          className={entry.isCurrentUser ? 'bg-sky-50/75 font-semibold dark:bg-sky-950/35' : ''}
+                        >
+                          <td className="py-2 pr-3 font-mono font-bold">#{entry.rank}</td>
+                          <td className="py-2 pr-3">{entry.displayName}</td>
+                          <td className="py-2 pr-3 text-slate-500">L{entry.level} · {entry.levelName}</td>
+                          <td className="py-2 pr-3 text-right font-mono">{entry.quizzesCompleted}</td>
+                          <td className="py-2 pr-3 text-right font-mono text-emerald-600 dark:text-emerald-400">{entry.accuracyPct}%</td>
+                          <td className="py-2 text-right font-mono font-bold text-[#6D28D9] dark:text-sky-300">{livePeriod === 'overall' ? entry.totalXp : entry.periodXp} XP</td>
+                        </motion.tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -1626,20 +1868,26 @@ export function AnalyticsLeaderboardSection({
               </div>
             ) : (
               <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                {sscProgress.xpTransactions.slice(0, 20).map((tx) => (
-                  <li key={tx.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs dark:border-[#172544] dark:bg-[#050A17]">
+                {sscProgress.xpTransactions.slice(0, 20).map((tx, idx) => (
+                  <motion.li
+                    key={tx.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: Math.min(idx * 0.03, 0.25), ease: EASE_PREMIUM }}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs dark:border-[#172544] dark:bg-[#050A17]"
+                  >
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-slate-900 dark:text-white">{tx.label}</div>
                       <div className="font-mono text-[10px] text-slate-500">{tx.dateKey}</div>
                     </div>
                     <span className="shrink-0 font-mono font-bold text-emerald-600 dark:text-emerald-400">+{tx.amount} XP</span>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             )}
           </div>
         </div>
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

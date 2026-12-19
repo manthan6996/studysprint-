@@ -479,6 +479,103 @@
   }
 }
 
+/* 4K Analytics & Ranks GPU-composited motion utilities */
+@keyframes orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes specular-sweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.42;
+  }
+  55% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes crown-levitate {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+.animate-orbit-slow {
+  animation: orbit-spin 22s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.animate-orbit-reverse {
+  animation: orbit-spin-reverse 30s linear infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.animate-crown-levitate {
+  animation: crown-levitate 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.holo-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.holo-sheen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-140%, 0, 0) skewX(-20deg);
+  opacity: 0;
+}
+
+.holo-sheen:hover::before,
+.holo-sheen-active::before {
+  animation: specular-sweep 1.25s var(--ease-premium);
+}
+
+.dark .holo-sheen::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(125, 211, 252, 0.16) 50%,
+    transparent 100%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -486,6 +583,10 @@
   .animate-float-gentle,
   .animate-float-gentle-alt,
   .animate-aurora-drift,
+  .animate-orbit-slow,
+  .animate-orbit-reverse,
+  .animate-crown-levitate,
+  .holo-sheen::before,
   .progress-sheen::after {
     animation: none !important;
   }
